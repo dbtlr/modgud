@@ -53,12 +53,15 @@ A request with a `task` parameter runs as an ordinary request without that param
 A **Child** is a local process that exchanges one JSON-RPC message per line over stdio.
 It receives a [limited environment](services.md#process-service).
 When a Child exits, requests still waiting for its reply get an error.
-On shutdown, Modgud also stops processes in the Child's process group.
+In version 0.1.0, Modgud signals only the Child process when it stops the Child.
+In later source builds, Modgud stops the whole process group whenever it stops a Child.
 
 ## HTTP Services
 
+HTTP Services require a source build after 0.1.0.
 A **Link** connects a Grant to an existing loopback server. It owns no process.
-At startup, Modgud reads the Service's bearer file, requests MCP version `2025-11-25`, and sends `notifications/initialized`.
+When a Link starts, Modgud reads the Service's bearer file.
+It requests MCP version `2025-11-25` and sends `notifications/initialized`.
 It keeps the initialization result and uses the Service's `Mcp-Session-Id` if the Service supplies one.
 
 Each request gets a separate POST. Modgud supplies its own headers and bearer token.

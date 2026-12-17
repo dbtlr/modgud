@@ -54,7 +54,7 @@ max_tool_calls_per_minute = 120
 
 Without `bearer_key`, Modgud trims whitespace around the whole file and uses the result.
 With the key, it uses the TOML string as written.
-In either case, the token must contain at least one visible ASCII character and no spaces or control characters.
+The token must be nonempty. Every character must be visible ASCII (`0x21` to `0x7E`).
 
 Modgud reads the file when each [Link](sessions.md#http-services) starts.
 A missing file can therefore cause the first call to fail after a successful server start.

@@ -147,7 +147,7 @@ An allow list is safer for tools the Grant must never reach.
 Keys whose prefix is not reverse DNS, such as `modgud/groups`, depart from the MCP spec's advice that `_meta` prefixes use reverse DNS; the default key follows it, and `group_key` lets a Service that already ships another key keep it.
 One bad entry voids a whole Group declaration, so a later Modgud release that loosens the Group name syntax must be deployed before any Service declares the looser names.
 
-### Questions at the time of the proposal
+### Client checks and open questions
 
 The original plan called for checks of Claude's use of only the first `authorization_servers` entry and the 10-second limit for discovery, registration, and token calls.
 It also called for checks of ChatGPT's redirect URI (`https://chatgpt.com/connector_platform_oauth_redirect` or a per-connector URL), private browser access, and both clients' `Origin` headers.
