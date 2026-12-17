@@ -1,28 +1,24 @@
-# Modgud
+# ![Modgud](docs/images/modgud.svg)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+Modgud is an **authenticated MCP proxy**. It lets Claude, ChatGPT, and other remote clients call tools on your machine.
 
-Modgud lets remote clients such as Claude and ChatGPT use local Model Context Protocol (MCP) tools.
-It checks each request and forwards it to a local process or HTTP server.
-Your tools can keep their existing interfaces. Modgud provides Streamable HTTP and an OAuth 2.1 server.
+You’re on the train when a build fails. You ask Claude on your phone, “Which tests failed?”
+Modgud checks Claude’s credentials and forwards the call to your local build tool.
+The tool reads the log. Modgud relays the result.
 
-```mermaid
-flowchart LR
-    C["MCP client"] -->|HTTPS| T["Public tunnel"]
-    T --> M["Modgud"]
-    M -->|stdio| P["Local process"]
-    M -->|HTTP| H["Loopback server"]
-```
+Your [Model Context Protocol (MCP) server](docs/services.md) can keep using standard input and output (stdio) or HTTP on loopback.
+Modgud provides Streamable HTTP and handles [OAuth 2.1](docs/oauth.md).
 
-For remote access, put only the public endpoint behind the tunnel.
-You approve chat clients on a separate page on your private Tailscale network (tailnet).
+For remote access, put only the [public endpoint](docs/setup.md#1-plan-two-routes) behind an HTTPS tunnel.
+[Approve a chat client](docs/connect.md#pair-a-chat-client) with a one-time code on your private Tailscale network.
 
-**Current limits.** All credentials open one configured service. Each caller can use all the tools that service exposes.
+**Current limits.** All credentials grant access to the same [Service](docs/glossary.md#services-and-sessions) and every tool it exposes.
 Modgud has no per-tool permissions or admin panel yet.
 
 ## Try it locally
 
-With [Bun](https://bun.sh/) 1.4.4 and Git, you can call the built-in test tool without a tunnel or a chat account.
+Use Git and [Bun](https://bun.sh/) 1.4.4 to call the built-in `echo` tool.
+You can run this example without a tunnel or a chat account.
 
 ```sh
 git clone https://github.com/dbtlr/modgud.git
@@ -34,7 +30,8 @@ bun packages/modgud/scripts/bench-overhead.ts \
 ```
 
 The example calls `echo` directly, then through Modgud on loopback.
-The table shows the connection time and the median and 95th percentile call times.
+Compare the `direct` and `proxied` columns.
+The `added` column shows the difference for the connection, the median call, and the 95th percentile call.
 Both processes stop when the example finishes.
 
 ## Connect your own tools
@@ -54,5 +51,7 @@ Both processes stop when the example finishes.
 For changes to how Modgud works, check the [architecture decisions](docs/decisions/README.md).
 
 ## License
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 Modgud uses the [MIT license](LICENSE). Binary distributions also include [runtime notices](release/NOTICE-AUDIT.md).
