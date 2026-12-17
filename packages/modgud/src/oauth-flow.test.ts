@@ -337,7 +337,7 @@ test('a client identified by its metadata document pairs without registering, an
   // The metadata URL is the client_id; nothing was registered.
   expect(saved.information?.client_id).toBe(METADATA_URL);
   expect(fetched).toEqual([{ address: '93.184.215.14', url: METADATA_URL }]);
-  expect(html).toContain('Client metadata from</dt><dd>client.example</dd>');
+  expect(html).toContain('Metadata from</dt><dd><code>client.example</code></dd>');
   expect(html).toContain('Metadata client');
   const { client } = await connect(provider, network);
   expect(await echo(client, 'by metadata')).toEqual([{ text: 'by metadata', type: 'text' }]);

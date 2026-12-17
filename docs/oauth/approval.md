@@ -45,6 +45,7 @@ A new request at capacity removes the oldest.
 The page shows the destination host, exact redirect URI, Service, and client-supplied name.
 For a metadata document, it shows the document host and warns if the redirect host differs.
 For a loopback redirect, it warns that a local program receives the authorization code.
+Each warning has its own condition, so a page can show both. Warnings appear under the destination host.
 
 The form identifies the pending request with a random ID.
 A separate cookie binds the browser to that request. The name is `__Host-modgud-pending-` plus the first eight ID characters.
@@ -67,7 +68,7 @@ None of these errors counts as a wrong code.
 | --- | --- |
 | **Deny** | End the request and redirect with `error=access_denied`. |
 | **Approve** with a valid code | Spend the Pairing code, create the Authorization, and issue an authorization code in one transaction. Redirect with `code`. |
-| **Approve** with a wrong, spent, or expired code | Show an error. The fifth failure ends the request. |
+| **Approve** with a wrong, spent, or expired code | Show an error and mark the code field invalid. The fifth failure ends the request. |
 
 Both redirects return HTTP 303 with `iss` and any supplied `state`.
 The browser follows with GET, so the form body stays private.
@@ -75,7 +76,7 @@ The client can now [exchange an authorization code](tokens.md).
 
 After 20 failed codes across all requests in any 10 minutes, approval attempts return HTTP 429.
 Modgud skips the code check until fewer than 20 failures remain in the window.
-An attempt during this pause adds no failure.
+An attempt during this pause adds no failure. The page shows an error but does not mark the code field invalid.
 
 A [Pairing code](../connect.md#pair-a-chat-client) contains 40 random bits in eight Crockford base32 characters.
 Case, spaces, and hyphens do not matter. Modgud reads `I` and `L` as `1` and `O` as `0`.
@@ -87,12 +88,13 @@ It shows international hostnames in ASCII Punycode.
 
 Approval pages use the following headers. The redirect origin allows the browser to follow the form response.
 For an IP address, the policy omits `form-action` because CSP cannot express that host.
+The pages run no script. They load only the [icons](../oauth.md#icons) from the Admin listener, so `img-src` allows only that origin.
 The referrer policy preserves the form's `Origin` and keeps the referrer from the client.
 
 ```http
 Cache-Control: no-store
 Referrer-Policy: same-origin
-Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self' <redirect-origin>; frame-ancestors 'none'
+Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self' <redirect-origin>; frame-ancestors 'none'
 ```
 
 [OAuth server](../oauth.md) · [Documentation](../README.md)
