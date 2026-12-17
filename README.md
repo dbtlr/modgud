@@ -1,4 +1,4 @@
-# ![Modgud](docs/images/modgud.svg)
+# <a name="modgud"></a>![Modgud](docs/images/modgud.svg)
 
 Modgud is an **authenticated MCP proxy**. It lets Claude, ChatGPT, and other remote clients call tools on your machine.
 
