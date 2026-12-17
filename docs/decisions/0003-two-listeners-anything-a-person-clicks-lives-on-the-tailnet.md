@@ -1,26 +1,32 @@
 ---
 type: adr
 title: ADR-0003 - Two listeners split the public surface from everything a person clicks
-description: "The Public listener binds localhost behind cloudflared and serves only the MCP endpoints and the OAuth endpoints chat-client servers call. The Admin listener binds the tailnet only and serves the Approval page, the admin API, and the admin panel."
+description: "The Public listener serves MCP and OAuth requests from programs. The Admin listener keeps browser approval on the tailnet."
 status: accepted
 created: 2026-11-05
-modified: 2026-11-07
+modified: 2026-12-17
 ---
 
 # Two listeners split the public surface from everything a person clicks
 
+The Public listener serves MCP and OAuth requests from programs. The Admin listener keeps browser approval on the tailnet.
+See [network routes](../setup.md#1-plan-two-routes) for the current setup. ADR-0004 extends the original address rule.
+
+[Decision](#decision) · [Alternatives](#considered-options) · [Consequences](#consequences) · [All records](README.md)
+
 ## Context
 
-Modgud must be reachable from chat-client servers on the internet, through a Cloudflare Tunnel, while its admin functions must not be. A bug in the public surface exposes tools to the internet, so that surface should be as small as the OAuth flow allows.
+Chat client servers need public access through a Cloudflare Tunnel. Administrative functions must remain private. Limiting the public routes reduces the chance that a fault will expose a tool.
 
-Anthropic's tunnel OAuth documentation publishes an example with `authorization_endpoint` on a different host than the issuer. It states "the member's browser is redirected to the authorization endpoint… it must be a URL their browser can load" ([source](https://claude.com/docs/connectors/mcp-tunnels/oauth)). The metadata and token endpoints, by contrast, are called by Anthropic's servers and must be reachable from its egress range. ChatGPT's browser behavior is implied by its redirect flow but not confirmed.
+Anthropic documents an `authorization_endpoint` on a different host from the issuer. The [tunnel OAuth guide](https://claude.com/docs/connectors/mcp-tunnels/oauth) says the person's browser must be able to load that URL. Anthropic's servers must reach the metadata and token endpoints. At the time of the decision, ChatGPT's redirect flow suggested the same split. The [client test](../oauth.md#observed-client-behavior) later confirmed it.
 
 ## Decision
 
-- **Public listener.** It binds localhost and is reached only by cloudflared. It serves `/<service>/mcp` (Streamable HTTP), OAuth protected-resource and authorization-server metadata, client registration (DCR), and the token endpoint.
-- **Admin listener.** It binds a tailnet address only, and Modgud refuses to start it on any other address ([ADR-0004](0004-the-admin-listener-may-bind-loopback-behind-a-tailnet-forward.md) also allows loopback behind a tailnet forward). It serves the OAuth `authorization_endpoint` (the Approval page, where the Pairing code is entered), the admin API, and the admin panel. It speaks plain HTTP: a TLS-terminating proxy on the tailnet, which may run on another tailnet host, serves it at `admin.base_url`, passes the `Host` header through, and forwards over the tailnet. The Admin listener refuses a request for any other host, so a page that rebinds its own name to the tailnet address cannot drive it.
-- **Each listener knows its public address from configuration.** Both listeners see plain HTTP from the proxy in front of them, so `public.base_url` sets the `issuer`, the resource URIs, and the metadata URLs, and `admin.base_url` sets the `authorization_endpoint`. Modgud never builds these from a request's `Host` header.
-- **Principle: anything a person clicks lives on the tailnet.** The Public listener serves only what chat-client servers call and cannot reach the Admin listener's routes. Approving a connection requires being on the tailnet.
+- **Public listener.** It binds loopback behind cloudflared. It serves `/<service>/mcp` over Streamable HTTP, both types of OAuth metadata, dynamic client registration, and the token endpoint.
+- **Admin listener.** The original rule required a tailnet address. [ADR-0004](0004-the-admin-listener-may-bind-loopback-behind-a-tailnet-forward.md) also permits loopback behind a private forward. This listener serves the Approval page at the OAuth `authorization_endpoint`. The design reserves the admin API and panel for this listener too.
+- **Private proxy.** The proxy terminates TLS at `admin.base_url` and forwards plain HTTP over the tailnet. It can run on another tailnet host. It must preserve `Host`. The listener rejects any other host to prevent a page from rebinding its own name to the listener address.
+- **Configured addresses.** Modgud uses `public.base_url` for the issuer, resource URIs, and metadata URLs. It uses `admin.base_url` for the authorization endpoint. Neither value comes from a request header.
+- **Private approvals.** The Public listener has no route to the Admin listener. A person needs tailnet access to approve a connection.
 
 ## Considered options
 
@@ -30,9 +36,9 @@ Anthropic's tunnel OAuth documentation publishes an example with `authorization_
 ## Consequences
 
 An approver must be on the tailnet to pair a chat client. Pairing from a phone off the tailnet does not work.
-The split depends on chat clients loading the approval URL in the person's browser. If either claude.ai or ChatGPT rejects the split-host Approval page, the design changes before any Grant work exists, so Phase 1 tests this first.
-The admin API and panel also need their own authentication on the tailnet, settled in Phase 2: a Tailscale `whois` allowlist for the panel and an admin token for the CLI. The CLI reads the admin URL from configuration, so an agent on any tailnet host can manage Grants.
-The panel's pages (Grants, pairing, live Sessions, the audit log) arrive in Phase 4.
+The design depends on chat clients opening the approval URL in a browser. Phase 1 tested this before work on managed Grants.
+The proposed admin API and panel require separate authentication on the tailnet. The Phase 2 design calls for a Tailscale account allowlist based on `whois` for the panel and an admin token for the CLI. The CLI would read the admin URL from configuration so an agent on another tailnet host could manage Grants.
+The Phase 4 panel design covers Grants, pairing, live Sessions, and the audit log.
 The Admin listener's TLS depends on the proxy in front of it, and the hop from that proxy to Modgud is protected by the tailnet's own encryption.
 
 ## Changelog

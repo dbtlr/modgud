@@ -1,94 +1,111 @@
 # Install or update Modgud in user scope
 
-This guide describes the Linux x64 version 0.1.0 prerelease.
-Use the reviewed release assets and their checksums for installation.
+The 0.1.0 prerelease runs on Linux x64 with glibc.
+Use the account that will run Modgud. You need a reviewed source archive, a shell, and either curl or GNU Wget.
+The installer checks SHA-256 with `sha256sum` or `shasum`.
 
 ## Install a pinned binary
 
-Obtain `packages/modgud/install.sh` from the reviewed source archive.
-Run the installer as the account that runs Modgud:
+From the extracted source directory, install an explicit version.
 
 ```sh
 sh packages/modgud/install.sh 0.1.0
 "$HOME/.local/bin/modgud" --version
 ```
 
-Expected version: `modgud v0.1.0`.
-The installer fetches `modgud-linux-x64` and `SHA256SUMS` from
-`https://github.com/dbtlr/modgud/releases/download/v0.1.0/` on Linux x64 with glibc.
-It also downloads `modgud-NOTICES.txt` and verifies both files against SHA256SUMS before activation.
-Full notices accompany the executable as `modgud.NOTICES.txt` in the same directory.
-It stages both downloads before installing notices and renaming the executable in the destination directory.
-A failed binary or notice download or checksum preserves the installed executable and notices.
-If the final executable rename fails, the installer restores the previous notices.
-If that recovery also fails, the error identifies the retained recovery file.
-It records binary installation under the application's state directory.
-It does not create configuration, migrate stores, or manage the Service or tunnel.
-An explicit version is mandatory. Repeating the command installs that pinned version again.
-Use `--dir /absolute/bin` when the Application's configured binary directory differs.
+Check the version output.
 
-## Converge the native user service
+```text
+modgud v0.1.0
+```
 
-Before first adoption, remove the existing unit from its previous owner's declaration through a reviewed change.
-Do not let two owners manage `com.dbtlr.modgud.service`.
-With default private configuration already provisioned for the service account, run:
+For a different install directory, use an absolute path.
+
+```sh
+sh packages/modgud/install.sh --dir /absolute/path/to/bin 0.1.0
+```
+
+The installer downloads `modgud-linux-x64`, `modgud-NOTICES.txt`, and `SHA256SUMS` from the [versioned release](https://github.com/dbtlr/modgud/releases/tag/v0.1.0).
+It checks both files before it replaces either installed file.
+It installs the notices first, then renames the executable in the destination directory.
+It records the installation in the application's state directory.
+
+```text
+~/.local/bin/
+|-- modgud               # Executable
+`-- modgud.NOTICES.txt   # Notices for this executable
+```
+
+The installer leaves configuration, the OAuth store, the user service, and tunnel routing alone.
+For an update, repeat the install command with the reviewed version.
+Modgud has no self-update command.
+
+## Run the user service
+
+Before the first start, create `~/.config/modgud/modgud.toml`.
+See the [setup guide](https://github.com/dbtlr/modgud/blob/main/docs/setup.md) in the source repository.
+Version 0.1.0 runs stdio processes. Use absolute executable paths or set `PATH` in the Service's `env`.
+The systemd user manager can have a limited search path.
+
+Only one manager can own `com.dbtlr.modgud.service`.
+If another manager owns the unit, remove its declaration through a reviewed change before installation.
+Keep the credentials, issuer, resource URIs, tunnel routes, and store path unchanged.
+The default store is `~/.local/state/modgud/modgud.sqlite`.
+
+For a new service, install the unit and check the reported state.
 
 ```sh
 "$HOME/.local/bin/modgud" service install
+"$HOME/.local/bin/modgud" service status
+```
+
+Installation writes a unit with an absolute executable path and the account's home as its working directory.
+It reloads systemd, enables the unit, and starts Modgud.
+
+After an update to the same executable path, restart the installed unit.
+
+```sh
 "$HOME/.local/bin/modgud" service restart
 "$HOME/.local/bin/modgud" service status
 ```
 
-`service install` writes the native user unit, reloads systemd, enables it, and restarts it.
-Its executable path is absolute. Its working directory is the account's home.
-The Service reads `~/.config/modgud/modgud.toml` without an override.
-The default store is `~/.local/state/modgud/modgud.sqlite`.
-Set absolute backend executable paths in configuration, or supply the backend's PATH through its Service `env`.
-The user manager's minimal PATH does not discover binaries in `~/.local/bin` automatically.
-Preserve configuration, harness settings, store path, issuer, resource URIs, and tunnel routing during adoption.
-Do not use `pair` or `revoke` as lifecycle hooks.
+Check for a running service and a successful tool call.
+The status command can exit with zero when Modgud is stopped.
+Keep pairing and revocation separate from service startup and shutdown.
 
-`status` exits zero when it reports a state, including a stopped state.
-A Fleet health check must inspect the reported state and verify application behavior.
-There is no `service logs` command. Read the native JSONL log:
+To inspect the last 100 log records, read the JSONL file directly.
 
 ```sh
 tail -n 100 "${XDG_STATE_HOME:-$HOME/.local/state}/modgud/modgud.jsonl"
 ```
 
 The log rotates at 10 MB and keeps five copies.
-Real manager activation, user-session persistence, and actual-client continuity require later live validation.
+Check service persistence across user sessions and client continuity on the target host.
 
 ## Recover from a failed update
 
-A download or checksum failure needs no binary recovery. Correct the cause and rerun the pinned installer.
-If the installed binary fails validation, retain the private store and stop the rollout.
-Restore a previously reviewed executable and its accompanying notices through a checksum-verified pinned installer, then converge the native Service.
-An executable rollback is not a claim that production state can roll back safely.
-The tested backward case uses a separate consistent copy of synthetic post-candidate state.
-Do not delete, reset, or replace the OAuth store to repair an installer failure.
-`service uninstall` removes the service definition and stops it. It preserves application configuration and the store.
+- If a download or checksum fails, the previous executable and notices remain in place. Correct the error and retry.
+- If the final rename fails, the installer restores the previous notices. If recovery fails, the error names the retained recovery file.
+- If the installed binary fails checks, stop the update. Keep the OAuth store intact.
+  Reinstall the previous reviewed version and its notices with the pinned installer. Restart the unit and check the service again.
+
+A binary rollback does not guarantee that an older version can read current state.
+The backward compatibility test used a separate, consistent copy of synthetic data.
+Never delete, reset, or replace the OAuth store to repair an installer failure.
+
+To remove the service definition and stop Modgud, use the uninstall command.
+It preserves your configuration and store.
+
+```sh
+"$HOME/.local/bin/modgud" service uninstall
+```
 
 ## Distribution files
 
-Modgud registers no self-update plugin. Rerun the verified pinned installer for updates.
-Raw assets are retained for Loom release metadata compatibility. A raw executable alone is not the supported distribution.
-Manual extraction uses the runtime archive, retaining its LICENSE and notices directory beside the executable.
-The notice asset includes application, npm, Bun component, and relinking notices.
-Distribute the version-matched rebuild-input archive with the runtime and source archives.
-That archive contains pinned sources and build recipes, not a promise of future source hosting.
+For manual extraction, use the runtime archive. Keep its license and notices with the executable.
+The raw executable alone lacks the required notices.
+The notice file covers Modgud, npm packages, Bun components, and relinking.
+Distribute the matching rebuild inputs with the runtime and source archives.
+The inputs include pinned sources and build recipes. Future source hosting is not guaranteed.
 
-## Package a committed source revision
-
-Use a Git checkout whose HEAD is the intended release revision:
-
-```sh
-python3 release/package.py --source /absolute/source-checkout --binary /absolute/modgud --notices /absolute/reviewed-notices --out /absolute/empty-output
-```
-
-The source archive reads committed Git objects at HEAD. Uncommitted edits, ignored files, and untracked local state are excluded.
-Symlinks and submodules in source, and symlinks in the notice input, are rejected.
-The notice directory is an explicit distribution input; supply only reviewed notices.
-Archive names follow the committed package version. Both provenance files record the selected source commit and the supplied executable's checksum.
-These records identify packaging inputs; they do not prove that the supplied executable was built from that commit.
-The packager does not generate or claim a source diff. A separately reviewed release may attach one.
+[Runtime notice coverage](NOTICE-AUDIT.md) · [Packaging guide](https://github.com/dbtlr/modgud/blob/main/docs/packaging.md)

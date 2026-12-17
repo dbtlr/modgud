@@ -1,61 +1,83 @@
 # Runtime notice coverage
 
-The app retains its MIT license unchanged. The installer includes the MIT attribution for its Loom 0.18.0 derivation.
+Modgud retains its MIT license. The installer includes the MIT attribution for the code derived from Loom 0.18.0.
+This record covers the 0.1.0 distribution and the [Loom update](#loom-0200) in the source tree.
 
-`app-runtime-closure.json` records ten packages reachable through production dependency declarations.
-`bundled-npm-modules.json` records the six packages with modules in the actual compiled application graph.
-The other four declaration dependencies contribute no modules to that graph.
-The complete npm notice collection retains full licenses, copyrights, and Loom's additional attribution files.
-The broad 109-package collection includes build tools. Eleven build-only tarballs omit notice files.
-Those omissions do not establish a gap in the six-package distributed application graph.
+## Files that accompany the binary
 
-The executable also contains Bun 1.4.4, revision `38afee6c8`.
-The Bun audit is separate from the npm graph. Bun's own LICENSE.md enumerates linked libraries and embedded components.
-`bun-components.json` records native dependency revisions and archive checksums read from pinned Bun build recipes.
-The rebuild-input archive retains Bun sources, collected native dependency archives, and all 180 Cargo.lock registry archives verified against lock checksums.
-Full collected license files and source copyright headers accompany those inputs.
-Windows-only libuv sources are retained conservatively, although this candidate targets Linux x64.
-Bun-vendored uSockets, uWebSockets, polyfill files, and attribution remain in the pinned Bun source archive.
-WebKit supplies additional LGPL, ICU, and simdutf material. The companion rebuild-input archive records exact source coverage and checksums in its manifest and `webkit-coverage.json`.
+The [installer](INSTALLING.md) verifies `modgud-NOTICES.txt` before activation.
+It installs the file beside the executable as `modgud.NOTICES.txt`.
+A failed download or checksum leaves both installed files in place.
+The runtime archive contains the full notice collection.
 
-`RELINKING.md` documents the pinned upstream build route and an exercised recipient-supplied runtime compilation route.
-A modified WebKit build has not been performed. No blanket legal certification or future source-hosting commitment is asserted.
+Updates use the same pinned installer and a service restart.
+Raw executables for release metadata also need notices and rebuild inputs.
 
-The verified installer downloads `modgud-NOTICES.txt` before activation and installs it beside the executable as `modgud.NOTICES.txt`.
-Binary or notice download and checksum failures preserve the old executable and old notices.
-The runtime archive also contains the complete notice collection.
-Modgud registers no self-update plugin. Supported updates rerun the verified installer, then converge the native Service.
-Raw executable assets remain available for release metadata compatibility and must travel with their notices and rebuild inputs.
+## Application packages
 
-The supplied sources, notices, and manifests provide concrete technical coverage evidence.
-They do not claim an independently completed modified-library build.
+| Evidence | Coverage |
+| --- | --- |
+| `app-runtime-closure.json` | Ten packages reachable through production dependency declarations |
+| `bundled-npm-modules.json` | Six packages with modules in the compiled application |
+| npm notice collection | Full licenses, copyrights, and additional Loom attribution files |
 
-The retained WebKit archive contains the pinned JSCOnly library trees and all Tools, with original symlinks preserved.
-`webkit-coverage.json` lists exact included paths and the archive checksum.
-ICU and simdutf notices are retained from that tree at `Source/WTF/icu/LICENSE` and `Source/WTF/wtf/simdutf/LICENSE-simdutf.txt`.
-JavaScriptCore COPYING.LIB and the LGPL texts for Bun's WebCore-derived code are retained.
-Bun's in-tree SQLite amalgamation, library bindings, uSockets, and uWebSockets are in the Bun source archive.
-No build of the modified library, or independent reproduction of Bun's upstream release binary, is claimed.
+Four declared dependencies contribute no modules to the compiled application.
+The wider collection covers 109 packages, including build tools.
+Eleven build-only tarballs lack notice files. Those omissions do not establish a gap in the six distributed packages.
 
-The release ICU is 78.3, pinned separately in WebKit `icu/source.json`; the vendored compatibility headers are 74.2.
-ICU 78.3 sources match upstream pin SHA-256 `3a2e7a47604ba702f345878308e6fefeca612ee895cf4a5f222e7955fabfe0c0`.
-Its full license files accompany the runtime notices. WebKit icu/, shell/, and .github/ release scripts and patches accompany the rebuild sources.
+## Bun and native libraries
+
+The binary contains Bun 1.4.4, revision `38afee6c8`.
+Bun's `LICENSE.md` lists linked libraries and embedded components.
+The npm inventory does not cover these components.
+
+The rebuild inputs retain the following evidence.
+
+- `bun-components.json` records the native dependency revisions and checksums from Bun's pinned build recipes.
+- The archive includes Bun sources, collected native dependencies, and all 180 registry archives verified against `Cargo.lock` checksums.
+- Collected licenses and source copyright headers accompany the inputs. The collection also retains Windows-only libuv sources.
+- Bun's source archive includes its SQLite amalgamation, library bindings, uSockets, uWebSockets, polyfills, and attribution.
+
+## WebKit and ICU
+
+The WebKit archive retains the pinned JSCOnly library trees and all of `Tools` with the original symbolic links.
+The input manifest and `webkit-coverage.json` record the exact coverage and archive checksum.
+The collection includes JavaScriptCore `COPYING.LIB` and the LGPL texts for Bun's WebCore-derived code.
+
+```text
+WebKit/
+|-- Source/WTF/
+|   |-- icu/LICENSE                        # ICU notices for the compatibility files
+|   `-- wtf/simdutf/LICENSE-simdutf.txt     # simdutf notice
+|-- icu/source.json                        # Release ICU source pin
+|-- shell/                                 # Build scripts
+`-- .github/                               # Release scripts and patches
+```
+
+The release uses ICU 78.3. The compatibility headers are version 74.2.
+ICU 78.3 matches SHA-256 `3a2e7a47604ba702f345878308e6fefeca612ee895cf4a5f222e7955fabfe0c0`.
+The runtime notices include its full licenses. The rebuild sources include the ICU recipes and patches.
+
+The source archive's `release/RELINKING.md` describes the upstream build and the tested compilation with a supplied runtime.
+The audit provides technical evidence only. It makes no legal certification or commitment to future source hosting.
+The checks did not include a modified WebKit build or independent reproduction of Bun's release binary.
 
 ## Loom 0.20.0
 
-The 0.1.0 npm notice collection was gathered from the Loom 0.18.0 packages.
-The source now locks all five `@loomcli` packages at 0.20.0. No other dependency version or integrity changed.
-Each locked 0.20.0 tarball matches its `bun.lock` integrity.
-`@loomcli/core`, `@loomcli/plugins`, `@loomcli/validators`, and `@loomcli/testing` keep their license expressions.
-`@loomcli/loom`, a build tool outside the runtime closure, drops `BSD-3-Clause` from its expression, which is now `MIT AND ISC AND Unicode-3.0`.
-The compiled application graph still holds the same six packages: `@loomcli/core`, `@loomcli/plugins`, `@modelcontextprotocol/core`, `@modelcontextprotocol/server`, `valibot`, and `zod`.
-`@loomcli/core` 0.20.0 now contributes one bundled module, `dist/index.js`, so the module lists in `bundled-npm-modules.json` change.
-The runtime closure still has the same ten packages; only its three `@loomcli` entries change version.
+The 0.1.0 notice collection used Loom 0.18.0.
+The source now locks all five `@loomcli` packages at 0.20.0.
+Each tarball matches its `bun.lock` integrity. No other dependency version or integrity changed.
 
-Of the notice files the 0.1.0 collection retains, the 0.20.0 tarballs change these:
+The runtime still has ten declared packages. Only its three Loom entries changed version.
+The compiled application still includes `@loomcli/core`, `@loomcli/plugins`, `@modelcontextprotocol/core`, `@modelcontextprotocol/server`, `valibot`, and `zod`.
+The core package now contributes one bundled module, `dist/index.js`.
 
-- `@loomcli/core`: `NOTICE` is rewritten. It now says the source modules it names are compiled into the bundled files under `dist` and keep their license headers there, and it names those modules by source path. `LICENSE` and the files under `licenses/` are unchanged.
-- `@loomcli/plugins`: `NOTICE` is rewritten in the same way and records the changed shell completion scripts. `LICENSE` and `licenses/cobra-LICENSE.txt` are unchanged.
-- `@loomcli/loom`, `@loomcli/testing`, and `@loomcli/validators`: `LICENSE` is unchanged.
+| Package | Change from 0.18.0 |
+| --- | --- |
+| `@loomcli/core` | `NOTICE` now names source modules and describes their retained license headers in `dist`. `LICENSE` and `licenses/` are unchanged. |
+| `@loomcli/plugins` | The same notice change also covers shell completion scripts. `LICENSE` and `licenses/cobra-LICENSE.txt` are unchanged. |
+| `@loomcli/loom` | The build-only license expression drops `BSD-3-Clause` and becomes `MIT AND ISC AND Unicode-3.0`. The license file is unchanged. |
+| `@loomcli/testing` and `@loomcli/validators` | The license files and expressions are unchanged. |
 
-The next release packages npm notices collected from the locked 0.20.0 tarballs, with `npm-manifest.json`, `app-runtime-closure.json`, and `bundled-npm-modules.json` regenerated to match.
+The license expressions for core and plugins are also unchanged.
+A release with Loom 0.20.0 needs notices from the locked tarballs and matching versions of `npm-manifest.json`, `app-runtime-closure.json`, and `bundled-npm-modules.json`.
