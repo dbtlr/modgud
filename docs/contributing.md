@@ -66,27 +66,32 @@ Use Bun 1.4.4. From the repository root, install the locked dependencies before 
 bun install --frozen-lockfile
 ```
 
-For a binary that runs on your development host, use the native target.
+### Build for your computer
+
+Use the native target to run Modgud on your development host.
 
 ```sh
-bun run --cwd packages/modgud loom build --release --out ../../dist/modgud
-./dist/modgud --version
+mkdir -p dist/native
+bun run --cwd packages/modgud loom build --release --out ../../dist/native/modgud
+./dist/native/modgud --version
 ```
 
-For the Linux x64 release target, run the workspace build.
-It writes the same output path, even on macOS.
+To follow the [setup guide](setup.md), add the native directory to your current shell's search path.
+
+```sh
+export PATH="$PWD/dist/native:$PATH"
+```
+
+Before you install a user service, put the native binary in a stable location.
+
+### Build for Linux x64
+
+The workspace build writes a Linux x64 executable to `dist/modgud`, even on macOS.
+It leaves the native executable in `dist/native/` intact.
 
 ```sh
 bun run build
 ```
-
-To try a native build with the [setup guide](setup.md), add the output directory to your current shell's search path.
-
-```sh
-export PATH="$PWD/dist:$PATH"
-```
-
-Before you install a user service, put the compiled binary in a stable location.
 
 ## Measure tool-call overhead
 

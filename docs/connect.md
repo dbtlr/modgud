@@ -19,8 +19,10 @@ Both methods give access to every tool that the Service exposes.
    modgud pair
    ```
 
-5. Enter the Pairing code on the Approval page. Select **Approve**.
-6. In the client, list the available tools. Try a read-only tool with test data.
+5. Enter the Pairing code on the Approval page.
+6. Select **Approve**.
+7. In the client, list the available tools.
+8. Try a read-only tool with test data.
 
 The code works once and expires after 10 minutes.
 For a different lifetime, set `--minutes` to a whole number from 1 to 60.

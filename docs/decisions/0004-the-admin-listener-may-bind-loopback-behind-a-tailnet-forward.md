@@ -21,7 +21,9 @@ ADR-0003 originally required the Admin listener to bind a tailnet address. On a 
 ## Decision
 
 - The Admin listener binds a tailnet address (100.64.0.0/10 or fd7a:115c:a1e0::/48) or a loopback address (`127.0.0.1`, `::1`, or `localhost`). Modgud refuses any other.
-- The operator configures a private forward such as Tailscale Serve. The proxy for `admin.base_url` terminates TLS, preserves `Host`, and reaches the listener through that forward.
+- If the listener binds loopback, the operator configures a private forward such as Tailscale Serve.
+- If the listener binds a tailnet address, a proxy on another tailnet host can reach that address directly.
+- In both cases, the proxy for `admin.base_url` terminates TLS and preserves `Host`.
 - `localhost` binds only the first address it resolves to, often `::1`, so a forward to `127.0.0.1` would miss it. Configure the exact address the forward targets.
 - A loopback Admin listener must not share the Public listener's port, and Modgud refuses to bind a host and port another server holds. Without that, the operating system would split one port's traffic between the two listeners.
 - This replaces only ADR-0003's binding rule. Its principle stands: anything a person clicks lives on the tailnet. The two-listener split, the `Host` check, and taking public addresses from configuration are unchanged.

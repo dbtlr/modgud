@@ -6,23 +6,25 @@ The installer checks SHA-256 with `sha256sum` or `shasum`.
 
 ## Install a pinned binary
 
+Choose the install directory. The example uses the default.
+For a custom location, set `bin_dir` to its absolute path.
+Use the same value for all commands in this guide, including after you open a new shell.
+
+```sh
+bin_dir="$HOME/.local/bin"
+```
+
 From the extracted source directory, install an explicit version.
 
 ```sh
-sh packages/modgud/install.sh 0.1.0
-"$HOME/.local/bin/modgud" --version
+sh packages/modgud/install.sh --dir "$bin_dir" 0.1.0
+"$bin_dir/modgud" --version
 ```
 
 Check the version output.
 
 ```text
 modgud v0.1.0
-```
-
-For a different install directory, use an absolute path.
-
-```sh
-sh packages/modgud/install.sh --dir /absolute/path/to/bin 0.1.0
 ```
 
 The installer downloads `modgud-linux-x64`, `modgud-NOTICES.txt`, and `SHA256SUMS` from the [versioned release](https://github.com/dbtlr/modgud/releases/tag/v0.1.0).
@@ -42,6 +44,7 @@ Modgud has no self-update command.
 
 ## Run the user service
 
+Set `bin_dir` to the [install directory](#install-a-pinned-binary) if you opened a new shell.
 Before the first start, create `~/.config/modgud/modgud.toml`.
 See the [setup guide](https://github.com/dbtlr/modgud/blob/main/docs/setup.md) in the source repository.
 Version 0.1.0 runs stdio processes. Use absolute executable paths or set `PATH` in the Service's `env`.
@@ -55,8 +58,8 @@ The default store is `~/.local/state/modgud/modgud.sqlite`.
 For a new service, install the unit and check the reported state.
 
 ```sh
-"$HOME/.local/bin/modgud" service install
-"$HOME/.local/bin/modgud" service status
+"$bin_dir/modgud" service install
+"$bin_dir/modgud" service status
 ```
 
 Installation writes a unit with an absolute executable path and the account's home as its working directory.
@@ -65,8 +68,8 @@ It reloads systemd, enables the unit, and starts Modgud.
 After an update to the same executable path, restart the installed unit.
 
 ```sh
-"$HOME/.local/bin/modgud" service restart
-"$HOME/.local/bin/modgud" service status
+"$bin_dir/modgud" service restart
+"$bin_dir/modgud" service status
 ```
 
 Check for a running service and a successful tool call.
@@ -97,7 +100,7 @@ To remove the service definition and stop Modgud, use the uninstall command.
 It preserves your configuration and store.
 
 ```sh
-"$HOME/.local/bin/modgud" service uninstall
+"$bin_dir/modgud" service uninstall
 ```
 
 ## Distribution files

@@ -136,7 +136,8 @@ Bun's `fetch` holds at most 256 requests in flight across the whole process by d
 A Caller that retries after a Link stops, or after cancelling, may run a tool call twice, because the first call may still finish on the Service. After a Link stops with many requests in flight, the Grant can sit at its request limit for up to 60 seconds.
 A tool call that runs longer than the Service's idle timeout without any message in either direction is cut off when the Link stops, as for a Child.
 A Service that ends its streams early and expects clients to resume them is not supported.
-The behavior in Context came from Norn's stated contract. Verification against a running Norn HTTP server is a separate check.
+The behavior in Context came from Norn's stated contract.
+The original decision requires a check against a running Norn server once its `/mcp` endpoint is available.
 
 ## Changelog
 

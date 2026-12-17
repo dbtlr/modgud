@@ -36,7 +36,8 @@ Anthropic documents an `authorization_endpoint` on a different host from the iss
 ## Consequences
 
 An approver must be on the tailnet to pair a chat client. Pairing from a phone off the tailnet does not work.
-The design depends on chat clients opening the approval URL in a browser. Phase 1 tested this before work on managed Grants.
+The original decision required a redesign before work on Grants if either claude.ai or ChatGPT rejected the separate approval host.
+The [Phase 1 test](../oauth.md#observed-client-behavior) confirmed that both clients opened the private approval URL in the browser.
 The proposed admin API and panel require separate authentication on the tailnet. The Phase 2 design calls for a Tailscale account allowlist based on `whois` for the panel and an admin token for the CLI. The CLI would read the admin URL from configuration so an agent on another tailnet host could manage Grants.
 The Phase 4 panel design covers Grants, pairing, live Sessions, and the audit log.
 The Admin listener's TLS depends on the proxy in front of it, and the hop from that proxy to Modgud is protected by the tailnet's own encryption.

@@ -39,7 +39,8 @@ printf '%s' "$token" | openssl dgst -sha256
 ```
 
 Copy only the 64 lowercase hexadecimal digits from the output.
-Keep the original token in a secret manager if a client needs it. The shell variable `token` holds that value.
+The shell variable `token` holds the original token.
+If a client needs the token, save it in a secret manager.
 Modgud cannot recover the token from its hash.
 
 ## 3. Create the configuration

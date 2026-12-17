@@ -24,7 +24,9 @@ All clients are public. Modgud ignores `client_secret`, `client_assertion`, and 
 
 For `grant_type=refresh_token`, the client supplies `client_id` and the current `refresh_token`.
 An optional `resource` must match the Authorization's resource URI.
-Each refresh replaces both tokens. The old refresh token stops working in the same transaction.
+Each refresh issues a new access token and rotates the refresh token.
+The old refresh token stops working in the same transaction.
+Earlier access tokens remain subject to their [expiry and retention limits](#lifetimes).
 
 ### Responses
 

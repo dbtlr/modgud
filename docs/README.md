@@ -26,6 +26,9 @@ For remote access, start with installation.
 
 - [Sessions and Services](sessions.md) explains why several Sessions can share one process.
 - [OAuth server](oauth.md) follows a request from discovery to approval and token renewal.
+  - [Client registration and metadata](oauth/clients.md) covers how Modgud identifies clients.
+  - [Approval](oauth/approval.md) explains redirect checks and Pairing codes.
+  - [Tokens and storage](oauth/tokens.md) covers renewal, expiry, and the SQLite store.
 - [Glossary](glossary.md) defines the terms in the guides and design records.
 - [Architecture decisions](decisions/README.md) explain the design choices and their status.
 
