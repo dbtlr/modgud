@@ -160,6 +160,9 @@ const approveWith = async (
     { cookie: approval.cookie, origin },
   );
 
+// The Pairing code field's tag.
+const pairingField = (html: string) => /<input id="pairing_code"[^>]*>/u.exec(html)?.[0] ?? '';
+
 const location = (response: Response) => new URL(response.headers.get('location') ?? 'about:blank');
 
 describe('the Admin listener', () => {
@@ -195,6 +198,15 @@ describe('the Admin listener', () => {
     expect(response.status).toBe(404);
   });
 
+  test.each(['/favicon.ico', '/favicon-16.svg/', '/icons/app.svg', '/assets/header.svg'])(
+    'answers HTTP 404 for the unserved asset path %s',
+    async (path) => {
+      const response = await listener.fetch(new Request(`${ADMIN}${path}`, { headers: BROWSER }));
+
+      expect(response.status).toBe(404);
+    },
+  );
+
   test('answers HTTP 405 to another method on /authorize', async () => {
     const response = await listener.fetch(
       new Request(`${ADMIN}/authorize`, { headers: BROWSER, method: 'PUT' }),
@@ -204,6 +216,87 @@ describe('the Admin listener', () => {
     expect(response.headers.get('allow')).toBe('GET, POST');
   });
 });
+
+// The checkout-root icons the Admin listener serves, read here from disk to
+// prove the served bytes are those files.
+const ICONS = ['app.svg', 'favicon-16.svg', 'favicon-32.svg'];
+const rootIcon = async (name: string) =>
+  Bun.file(join(import.meta.dir, '..', '..', '..', name)).text();
+
+describe('the icons', () => {
+  test.each(ICONS)(
+    'serves /%s as the root file, an SVG image the browser may not sniff',
+    async (name) => {
+      const response = await listener.fetch(new Request(`${ADMIN}/${name}`, { headers: BROWSER }));
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toBe('image/svg+xml');
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(response.headers.get('content-security-policy')).toBe("default-src 'none'");
+      expect(response.headers.get('set-cookie')).toBeNull();
+      const body = await response.text();
+      expect(body).toBe(await rootIcon(name));
+      expect(body).toStartWith('<svg xmlns="http://www.w3.org/2000/svg"');
+    },
+  );
+
+  test.each(ICONS)('answers HEAD for /%s with the headers and no body', async (name) => {
+    const response = await listener.fetch(
+      new Request(`${ADMIN}/${name}`, { headers: BROWSER, method: 'HEAD' }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('image/svg+xml');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('content-length')).toBe(
+      String(new TextEncoder().encode(await rootIcon(name)).byteLength),
+    );
+    expect(await response.text()).toBe('');
+  });
+
+  test.each(['POST', 'PUT', 'DELETE'])('answers HTTP 405 to %s', async (method) => {
+    const response = await listener.fetch(
+      new Request(`${ADMIN}/favicon-32.svg`, { headers: BROWSER, method }),
+    );
+
+    expect(response.status).toBe(405);
+    expect(response.headers.get('allow')).toBe('GET, HEAD');
+  });
+
+  test('checks the Host header before serving an icon', async () => {
+    const response = await listener.fetch(
+      new Request(`${ADMIN}/app.svg`, { headers: { Host: 'evil.example' } }),
+    );
+
+    expect(response.status).toBe(421);
+    expect(await response.text()).not.toContain('<svg');
+  });
+});
+
+const expectWarningBelowHost = (html: string) => {
+  const host = html.indexOf('class="host attention"');
+  const warning = html.indexOf('class="warning"');
+  expect(host).toBeGreaterThan(0);
+  expect(warning).toBeGreaterThan(host);
+  expect(warning).toBeLessThan(html.indexOf('<dl>'));
+};
+
+// Pages offer the full mark and both small icons on their own origin.
+const expectBrandedPage = (html: string) => {
+  expect(html).toContain('<link rel="icon" type="image/svg+xml" sizes="any" href="/app.svg">');
+  expect(html).toContain(
+    '<link rel="icon" type="image/svg+xml" sizes="16x16" href="/favicon-16.svg">',
+  );
+  expect(html).toContain(
+    '<link rel="icon" type="image/svg+xml" sizes="32x32" href="/favicon-32.svg">',
+  );
+  expect(html).toMatch(
+    /<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" role="img" aria-label="Modgud — Authenticated MCP proxy"/u,
+  );
+  expect(html).not.toContain('<script');
+  expect(html).not.toMatch(/(?:src|href)="(?:https?:)?\/\//u);
+  expect(html).not.toContain('@import');
+};
 
 describe('the Approval page', () => {
   test('leads with the redirect host, then shows the redirect URI, the Service, and the client-chosen name', async () => {
@@ -223,7 +316,22 @@ describe('the Approval page', () => {
     expect(html).toContain('value="approve"');
     expect(html).toContain('value="deny"');
     expect(html).not.toContain('<script');
+    expect(html).not.toContain('class="warning"');
+    expect(pairingField(html)).toContain('aria-describedby="pairing_hint"');
+    expect(pairingField(html)).not.toContain('aria-invalid');
+    expectBrandedPage(html);
     expect(id).toMatch(/^[A-Za-z0-9_-]{43}$/u);
+  });
+
+  test('labels the Pairing code field and makes Approve the button Enter presses', async () => {
+    const { html } = await openApproval(authorizeQuery(register()));
+
+    expect(html).toContain('<label for="pairing_code"');
+    expect(html).toContain('id="pairing_code" name="pairing_code"');
+    expect(pairingField(html)).toContain('placeholder="XXXX-XXXX"');
+    // Implicit submission presses the form's first submit button.
+    expect(/<button type="submit" name="action" value="([a-z]+)"/u.exec(html)?.[1]).toBe('approve');
+    expect(html.match(/<button /gu)).toHaveLength(2);
   });
 
   test('carries only the pending request identifier in its form', async () => {
@@ -246,7 +354,7 @@ describe('the Approval page', () => {
     expect(response.headers.get('referrer-policy')).toBe('same-origin');
     expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
     expect(response.headers.get('content-security-policy')).toBe(
-      "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://claude.ai; frame-ancestors 'none'",
+      "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self' https://claude.ai; frame-ancestors 'none'",
     );
   });
 
@@ -257,7 +365,7 @@ describe('the Approval page', () => {
     );
 
     expect(response.headers.get('content-security-policy')).toBe(
-      "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+      "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'",
     );
   });
 
@@ -268,7 +376,7 @@ describe('the Approval page', () => {
     );
 
     expect(response.headers.get('content-security-policy')).toBe(
-      "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+      "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
     );
   });
 
@@ -324,7 +432,17 @@ describe('the Approval page', () => {
       authorizeQuery(register([loopback]), { redirect_uri: loopback }),
     );
 
-    expect(html).toContain('a program on the device you are approving from');
+    expect(html).toContain('<b>Local program</b>');
+    expect(html).toContain('A program on this device will receive the authorization code.');
+    expectWarningBelowHost(html);
+  });
+
+  test('says when the client gave no name', async () => {
+    const clientId =
+      store.registerClient({ clientName: undefined, redirectUris: [REDIRECT] })?.clientId ?? '';
+    const { html } = await openApproval(authorizeQuery(clientId));
+
+    expect(html).toContain('<dd><em>None given</em></dd>');
   });
 
   test('uses the one registered redirect URI when the request names none', async () => {
@@ -413,9 +531,15 @@ const expectNoRedirect = async (response: Response) => {
 
 describe('a request whose client or redirect URI does not resolve', () => {
   test('shows an error page telling the person to remove and re-add the connector for an unknown client_id', async () => {
-    const html = await expectNoRedirect(await get(authorizeQuery('unknown-client-id')));
+    const response = await get(authorizeQuery('unknown-client-id'));
+    expect(response.headers.get('content-security-policy')).toBe(
+      "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+    );
+    const html = await expectNoRedirect(response);
 
+    expect(html).toContain('<h1>Unknown client</h1>');
     expect(html).toContain('Remove the connector from the client and add it again');
+    expectBrandedPage(html);
   });
 
   test('shows an error page for a redirect URI the client did not register', async () => {
@@ -496,6 +620,10 @@ describe('a request that resolves but is otherwise invalid', () => {
       expect(link.searchParams.get('error')).toBe(error);
       expect(link.searchParams.get('iss')).toBe(PUBLIC);
       expect(link.searchParams.get('state')).toBe('state-123');
+      expect(html).toContain('<h1>This request cannot be approved</h1>');
+      expect(html).toContain('href="/favicon-16.svg"');
+      expect(html).toContain('href="/favicon-32.svg"');
+      expect(html).toContain('aria-label="Modgud — Authenticated MCP proxy"');
     },
   );
 
@@ -698,7 +826,12 @@ describe('POST /authorize', () => {
       // oxlint-disable-next-line no-await-in-loop -- one attempt after another
       const html = await response.text();
       expect(html).toContain('That Pairing code is wrong');
+      expect(html).toContain('run <code>modgud pair</code> for a new one');
       expect(html).toContain(`value="${approval.id}"`);
+      expect(html).toContain('id="pairing_error" role="alert"');
+      expect(pairingField(html)).toContain(
+        'aria-invalid="true" aria-describedby="pairing_hint pairing_error"',
+      );
     }
 
     const fifth = await approveWith(approval, 'ZZZZ-ZZZZ');
@@ -744,7 +877,11 @@ describe('POST /authorize', () => {
       const refused = await approveWith(approval, valid);
       expect(refused.status).toBe(429);
       // oxlint-disable-next-line no-await-in-loop -- one attempt after another
-      expect(await refused.text()).toContain('Too many wrong Pairing codes');
+      const html = await refused.text();
+      expect(html).toContain('Too many wrong Pairing codes. Wait a few minutes and try again.');
+      // The code was never checked, so the field is not marked invalid.
+      expect(pairingField(html)).not.toContain('aria-invalid');
+      expect(pairingField(html)).toContain('aria-describedby="pairing_hint pairing_error"');
     }
     expect(
       entries.some(
@@ -759,6 +896,22 @@ describe('POST /authorize', () => {
     clock += 10 * MINUTE - 20 * 1000 + 1;
     const fresh = await openApproval(authorizeQuery(clientId));
     expect((await approveWith(fresh, valid)).status).toBe(303);
+  });
+
+  test('asks for a choice without marking the field invalid when the action is missing', async () => {
+    const approval = await openApproval(authorizeQuery(register()));
+
+    const response = await post(
+      { pairing_code: 'ZZZZ-ZZZZ', request: approval.id },
+      { cookie: approval.cookie },
+    );
+
+    expect(response.status).toBe(400);
+    const html = await response.text();
+    expect(html).toContain('Choose Approve or Deny.');
+    expect(pairingField(html)).toContain('aria-describedby="pairing_hint pairing_error"');
+    expect(pairingField(html)).not.toContain('aria-invalid');
+    expect(entriesOf(entries, WRONG_CODE)).toHaveLength(0);
   });
 
   test('refuses a body over the form limit', async () => {
@@ -901,7 +1054,7 @@ describe('a client with a metadata document', () => {
     );
 
     expect(approval.response.status).toBe(200);
-    expect(approval.html).toContain('Client metadata from</dt><dd>chatgpt.com</dd>');
+    expect(approval.html).toContain('Metadata from</dt><dd><code>chatgpt.com</code></dd>');
     expect(approval.html).not.toContain('class="warning"');
     const response = await approveWith(approval, store.mintPairingCode(10).code);
     expect(response.status).toBe(303);
@@ -921,9 +1074,22 @@ describe('a client with a metadata document', () => {
       authorizeQuery(METADATA_URL, { redirect_uri: 'https://elsewhere.example/cb' }),
     );
 
-    expect(html).toContain('class="warning"');
+    expect(html).toContain('<b>Check the destination</b>');
     expect(html).toContain(
-      '<strong>elsewhere.example</strong>, not to <strong>chatgpt.com</strong>',
+      'published its metadata at <strong>chatgpt.com</strong>. The authorization code will go to <strong>elsewhere.example</strong>.',
     );
+    expectWarningBelowHost(html);
+    expect(html).not.toContain('Local program');
+  });
+
+  test('shows both warnings when a loopback redirect differs from the client_id host', async () => {
+    const loopback = 'http://127.0.0.1:33418/callback';
+    documents.set(METADATA_URL, { clientName: 'ChatGPT', redirectUris: [loopback] });
+    const { html } = await openApproval(authorizeQuery(METADATA_URL, { redirect_uri: loopback }));
+
+    expect(html.match(/class="warning"/gu)).toHaveLength(2);
+    expect(html).toContain('<b>Check the destination</b>');
+    expect(html).toContain('<b>Local program</b>');
+    expect(html.lastIndexOf('class="warning"')).toBeLessThan(html.indexOf('<dl>'));
   });
 });

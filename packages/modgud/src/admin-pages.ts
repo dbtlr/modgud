@@ -1,11 +1,12 @@
 import { isIP } from 'node:net';
 
+import headerArt from './assets/header.svg' with { type: 'text' };
 import { LOOPBACK_HOSTS, unbracketed } from './uri.ts';
 
-// The Admin listener's pages (docs/oauth.md, "Admin listener endpoints" and
-// "Approval page"): plain server-rendered HTML with inline styles and no
-// script. Every value a client supplied passes through `shown`, which strips
-// control and bidirectional-formatting characters and escapes HTML.
+import pageStyles from './assets/admin.css' with { type: 'text' };
+
+// The Admin listener renders the pages without scripts. Only the icons need
+// a separate request. Pass client values through `shown` before displaying them.
 
 // Control characters (C0, DEL, C1) and bidirectional-formatting characters.
 const UNSHOWN = /[\p{Cc}\p{Bidi_Control}]/gu;
@@ -51,7 +52,7 @@ const formAction = (redirectUri: string | undefined) => {
 };
 
 export const contentSecurityPolicy = (redirectUri: string | undefined) =>
-  `default-src 'none'; style-src 'unsafe-inline'; ${formAction(redirectUri)}frame-ancestors 'none'`;
+  `default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; ${formAction(redirectUri)}frame-ancestors 'none'`;
 
 // Headers every page carries.
 export const pageHeaders = (redirectUri: string | undefined) =>
@@ -63,24 +64,6 @@ export const pageHeaders = (redirectUri: string | undefined) =>
     'X-Content-Type-Options': 'nosniff',
   });
 
-const STYLE = `
-  body { font: 16px/1.5 system-ui, sans-serif; color: #1b1b1f; background: #f6f6f8; margin: 0; }
-  main { max-width: 34rem; margin: 3rem auto; padding: 2rem; background: #fff; border-radius: 12px; box-shadow: 0 1px 4px rgb(0 0 0 / 12%); }
-  h1 { font-size: 1.4rem; margin: 0 0 1rem; }
-  .host { font-size: 1.6rem; font-weight: 700; word-break: break-all; margin: 0 0 1rem; }
-  dl { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1rem; margin: 0 0 1rem; }
-  dt { color: #5c5c66; }
-  dd { margin: 0; word-break: break-all; }
-  code { font: .9em ui-monospace, monospace; }
-  .warning { background: #fff4d6; border-left: 4px solid #d99a00; padding: .6rem .8rem; }
-  .error { background: #fde8e8; border-left: 4px solid #c81e1e; padding: .6rem .8rem; }
-  label { display: block; font-weight: 600; margin: 1rem 0 .3rem; }
-  input { font: 1.3rem ui-monospace, monospace; letter-spacing: .15em; padding: .4rem .6rem; width: 12ch; }
-  .actions { display: flex; gap: .8rem; margin-top: 1.2rem; }
-  button { font: inherit; padding: .5rem 1.4rem; border-radius: 8px; border: 1px solid #8a8a94; background: #fff; cursor: pointer; }
-  button[value="approve"] { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
-`;
-
 // A whole page around trusted markup.
 const layout = (title: string, content: string) => `<!doctype html>
 <html lang="en">
@@ -88,15 +71,33 @@ const layout = (title: string, content: string) => `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · Modgud</title>
-<style>${STYLE}</style>
+<link rel="icon" type="image/svg+xml" sizes="any" href="/app.svg">
+<link rel="icon" type="image/svg+xml" sizes="16x16" href="/favicon-16.svg">
+<link rel="icon" type="image/svg+xml" sizes="32x32" href="/favicon-32.svg">
+<style>${pageStyles}</style>
 </head>
 <body>
 <main>
+<header class="sky">${headerArt.trim()}</header>
+<div class="content">
 ${content}
+</div>
 </main>
 </body>
 </html>
 `;
+
+// Why the page is shown again: a rejected code, codes refused for a while
+// without being checked, or a form without a choice. Only a rejected code
+// marks the field invalid.
+export type ApprovalError = 'no-choice' | 'paused' | 'rejected-code';
+
+const APPROVAL_ERRORS: Record<ApprovalError, string> = {
+  'no-choice': 'Choose Approve or Deny.',
+  paused: 'Too many wrong Pairing codes. Wait a few minutes and try again.',
+  'rejected-code':
+    'That Pairing code is wrong, expired, or already used. Check it, or run <code>modgud pair</code> for a new one.',
+};
 
 export type ApprovalPage = {
   // The pending request's identifier, the only value the form carries.
@@ -108,44 +109,57 @@ export type ApprovalPage = {
   clientName: string | undefined;
   // A metadata document's URL, when the client is one.
   metadataUrl: string | undefined;
-  // A message about the last attempt, such as a wrong Pairing code.
-  error?: string;
+  // What went wrong with the last attempt.
+  error?: ApprovalError;
+};
+
+// The warnings shown under the destination host. Each has its own condition,
+// so a page can show both.
+const approvalWarnings = (redirectUri: string, metadataUrl: string | undefined) => {
+  const redirect = new URL(redirectUri);
+  const warnings: string[] = [];
+  if (metadataUrl !== undefined && redirect.hostname !== new URL(metadataUrl).hostname) {
+    warnings.push(
+      `<b>Check the destination</b> The client published its metadata at <strong>${shown(hostOf(metadataUrl))}</strong>. The authorization code will go to <strong>${shown(redirect.host)}</strong>.`,
+    );
+  }
+  if (LOOPBACK_HOSTS.has(redirect.hostname)) {
+    warnings.push(
+      '<b>Local program</b> A program on this device will receive the authorization code.',
+    );
+  }
+  return warnings;
+};
+
+const pairingField = (error: ApprovalError | undefined) => {
+  const invalid = error === 'rejected-code' ? ' aria-invalid="true"' : '';
+  const described = error === undefined ? 'pairing_hint' : 'pairing_hint pairing_error';
+  return `<input id="pairing_code" name="pairing_code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="XXXX-XXXX"${invalid} aria-describedby="${described}">`;
 };
 
 export const renderApprovalPage = (page: ApprovalPage) => {
-  const redirectHost = hostOf(page.redirectUri);
   const metadataHost = page.metadataUrl === undefined ? undefined : hostOf(page.metadataUrl);
-  const warnings = [
-    ...(metadataHost !== undefined &&
-    new URL(page.redirectUri).hostname !== new URL(page.metadataUrl ?? '').hostname
-      ? [
-          `The code goes to <strong>${shown(redirectHost)}</strong>, not to <strong>${shown(metadataHost)}</strong>, the host that published this client's metadata.`,
-        ]
-      : []),
-    ...(LOOPBACK_HOSTS.has(new URL(page.redirectUri).hostname)
-      ? ['The code goes to a program on the device you are approving from, not to a website.']
-      : []),
-  ];
+  const warnings = approvalWarnings(page.redirectUri, page.metadataUrl);
   return layout(
     'Approve a connection',
     `<h1>Approve a connection?</h1>
-<p>Approving sends an authorization code to</p>
-<p class="host">${shown(redirectHost)}</p>
-<dl>
+<p class="explain">Approving sends an authorization code to</p>
+<p class="host${warnings.length === 0 ? '' : ' attention'}">${shown(hostOf(page.redirectUri))}</p>
+${warnings.map((warning) => `<p class="warning">${warning}</p>\n`).join('')}<dl>
 <dt>Redirect URI</dt><dd><code>${shown(page.redirectUri)}</code></dd>
-<dt>Service</dt><dd>${shown(page.serviceName)} <code>${shown(page.resource)}</code></dd>
-<dt>Client name, chosen by the client</dt><dd>${page.clientName === undefined ? '<em>none given</em>' : shown(page.clientName)}</dd>
-${metadataHost === undefined ? '' : `<dt>Client metadata from</dt><dd>${shown(metadataHost)}</dd>\n`}</dl>
-${warnings.map((warning) => `<p class="warning">${warning}</p>`).join('\n')}
-${page.error === undefined ? '' : `<p class="error" role="alert">${shown(page.error)}</p>`}
+<dt>Service</dt><dd><strong>${shown(page.serviceName)}</strong><code class="resource">${shown(page.resource)}</code></dd>
+<dt>Client name <span>chosen by the client</span></dt><dd>${page.clientName === undefined ? '<em>None given</em>' : shown(page.clientName)}</dd>
+${metadataHost === undefined ? '' : `<dt>Metadata from</dt><dd><code>${shown(metadataHost)}</code></dd>\n`}</dl>
 <form method="post" action="/authorize">
 <input type="hidden" name="request" value="${shown(page.pendingId)}">
 <label for="pairing_code">Pairing code</label>
-<input id="pairing_code" name="pairing_code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="XXXX-XXXX">
-<p>Run <code>modgud pair</code> on the Modgud host to get a code.</p>
+<p class="hint" id="pairing_hint">Run <code>modgud pair</code> on the Modgud host.</p>
+${page.error === undefined ? '' : `<p class="error" id="pairing_error" role="alert">${APPROVAL_ERRORS[page.error]}</p>\n`}<div class="entry">
+${pairingField(page.error)}
 <div class="actions">
-<button type="submit" name="action" value="approve">Approve</button>
-<button type="submit" name="action" value="deny">Deny</button>
+<button type="submit" name="action" value="approve" class="approve">Approve</button>
+<button type="submit" name="action" value="deny" class="deny">Deny</button>
+</div>
 </div>
 </form>`,
   );
@@ -162,6 +176,6 @@ export const renderErrorPage = (page: ErrorPage) =>
   layout(
     shown(page.title),
     `<h1>${shown(page.title)}</h1>
-<p>${shown(page.message)}</p>
-${page.returnTo === undefined ? '' : `<p><a href="${shown(page.returnTo.href)}">Return to ${shown(page.returnTo.host)}</a></p>`}`,
+<p class="message">${shown(page.message)}</p>
+${page.returnTo === undefined ? '' : `<p class="back"><a href="${shown(page.returnTo.href)}">Return to ${shown(page.returnTo.host)}</a></p>`}`,
   );

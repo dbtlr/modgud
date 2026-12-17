@@ -1,5 +1,6 @@
+import { answerIcon } from './admin-icons.ts';
 import { renderApprovalPage, renderErrorPage, hostOf, pageHeaders } from './admin-pages.ts';
-import type { ErrorPage } from './admin-pages.ts';
+import type { ApprovalError, ErrorPage } from './admin-pages.ts';
 import { matchesTokenHash, sha256Hex } from './bearer.ts';
 import { clientLabel, isClientIdMetadataUrl, matchRedirectUri } from './client-metadata.ts';
 import { serviceResource } from './config.ts';
@@ -215,7 +216,7 @@ export const createAdminListener = ({
     return created;
   };
 
-  const approvalPage = (request: PendingRequest, status: number, error?: string) => {
+  const approvalPage = (request: PendingRequest, status: number, error?: ApprovalError) => {
     const headers = pageHeaders(request.redirectUri);
     if (status === 200) {
       headers.append('Set-Cookie', pendingCookie(request, PENDING_LIFETIME / 1000));
@@ -394,11 +395,7 @@ export const createAdminListener = ({
         'Refused a Pairing code for client {client}: {limit} wrong codes in the last 10 minutes.',
         { client: label, limit: FAILED_CODES_LIMIT },
       );
-      return approvalPage(
-        request,
-        429,
-        'Too many wrong Pairing codes were entered recently. Wait a few minutes, then try again.',
-      );
+      return approvalPage(request, 429, 'paused');
     }
     if (request.metadataUrl === undefined && store.findClient(request.clientId) === undefined) {
       pending.delete(request.id);
@@ -448,11 +445,7 @@ export const createAdminListener = ({
           pendingCookie(request, 0),
         );
       }
-      return approvalPage(
-        request,
-        400,
-        'That Pairing code is wrong, expired, or already used. Check it, or run modgud pair for a new one.',
-      );
+      return approvalPage(request, 400, 'rejected-code');
     }
     log.info('Approved client {client} as authorization {authorization}.', {
       authorization: approved.authorizationId.slice(0, 8),
@@ -498,7 +491,7 @@ export const createAdminListener = ({
     if (action === 'approve') {
       return approve(pendingRequest, form.get('pairing_code') ?? '');
     }
-    return approvalPage(pendingRequest, 400, 'Choose Approve or Deny.');
+    return approvalPage(pendingRequest, 400, 'no-choice');
   };
 
   const route = async (request: Request) => {
@@ -506,6 +499,10 @@ export const createAdminListener = ({
       return misdirected();
     }
     const url = new URL(request.url);
+    const icon = answerIcon(request, url.pathname);
+    if (icon !== undefined) {
+      return icon;
+    }
     if (url.pathname !== '/authorize') {
       return notFound();
     }

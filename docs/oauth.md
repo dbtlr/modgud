@@ -109,8 +109,15 @@ See [token requests and errors](oauth/tokens.md#requests).
 
 ## Admin listener endpoints
 
-Only `/authorize` is available. Modgud checks the configured host and port before routing.
+The Admin listener serves `/authorize` and the Modgud icons. Modgud checks the configured host and port before routing.
 A mismatch returns HTTP 421. Other paths return HTTP 404. Unsupported methods return HTTP 405.
+
+### Icons
+
+Approval and error pages link to the full app icon at `/app.svg` and the smaller `/favicon-16.svg` and `/favicon-32.svg`.
+`GET` returns the SVG with `Content-Type: image/svg+xml` and `X-Content-Type-Options: nosniff`.
+`HEAD` returns the same headers without a body.
+The build embeds the three files from the repository root, so the binary reads no file to serve them.
 
 ### Approval page
 
