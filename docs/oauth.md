@@ -114,8 +114,9 @@ A mismatch returns HTTP 421. Other paths return HTTP 404. Unsupported methods re
 
 ### Icons
 
-`GET` and `HEAD` on `/app.svg`, `/favicon-16.svg`, and `/favicon-32.svg` return the icon as `image/svg+xml` with `X-Content-Type-Options: nosniff`.
-The pages link the two small icons. `/app.svg` is the full app mark.
+Approval and error pages link to the full app icon at `/app.svg` and the smaller `/favicon-16.svg` and `/favicon-32.svg`.
+`GET` returns the SVG with `Content-Type: image/svg+xml` and `X-Content-Type-Options: nosniff`.
+`HEAD` returns the same headers without a body.
 The build embeds the three files from the repository root, so the binary reads no file to serve them.
 
 ### Approval page

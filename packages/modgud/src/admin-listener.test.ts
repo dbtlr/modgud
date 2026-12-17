@@ -273,9 +273,17 @@ describe('the icons', () => {
   });
 });
 
-// The head and banner every page shares: both small icons from this origin
-// and the inline Modgud header, with nothing fetched from elsewhere.
+const expectWarningBelowHost = (html: string) => {
+  const host = html.indexOf('class="host attention"');
+  const warning = html.indexOf('class="warning"');
+  expect(host).toBeGreaterThan(0);
+  expect(warning).toBeGreaterThan(host);
+  expect(warning).toBeLessThan(html.indexOf('<dl>'));
+};
+
+// Pages offer the full mark and both small icons on their own origin.
 const expectBrandedPage = (html: string) => {
+  expect(html).toContain('<link rel="icon" type="image/svg+xml" sizes="any" href="/app.svg">');
   expect(html).toContain(
     '<link rel="icon" type="image/svg+xml" sizes="16x16" href="/favicon-16.svg">',
   );
@@ -426,7 +434,7 @@ describe('the Approval page', () => {
 
     expect(html).toContain('<b>Local program</b>');
     expect(html).toContain('A program on this device will receive the authorization code.');
-    expect(html.indexOf('class="warning"')).toBeLessThan(html.indexOf('<dl>'));
+    expectWarningBelowHost(html);
   });
 
   test('says when the client gave no name', async () => {
@@ -1070,7 +1078,7 @@ describe('a client with a metadata document', () => {
     expect(html).toContain(
       'published its metadata at <strong>chatgpt.com</strong>. The authorization code will go to <strong>elsewhere.example</strong>.',
     );
-    expect(html.indexOf('class="warning"')).toBeLessThan(html.indexOf('<dl>'));
+    expectWarningBelowHost(html);
     expect(html).not.toContain('Local program');
   });
 
