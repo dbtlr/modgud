@@ -1,40 +1,63 @@
 # Rebuild Modgud with a replacement Bun runtime
 
-The application remains MIT-licensed. Recipients may replace or modify the bundled runtime and rebuild this application.
-No application restriction forbids reverse engineering to debug library modifications.
+Modgud uses the MIT license. You may replace or modify the bundled runtime and rebuild the application.
+The application places no restriction on reverse engineering to debug library modifications.
 
-Bun is pinned to commit `38afee6c84fcf48c0edb2466aa4b27d287a59c30` (1.4.4).
-Its build recipe pins WebKit to `d6375c72affe0f70222cdcb45012b10f0bf3a9d5`.
-The rebuild-input archive contains the supplied source archives, Cargo.lock-verified crates, component inventory, and upstream build recipes.
-Use the component manifest and SHA256SUMS to verify these inputs.
+## Check the inputs
 
-Follow Bun's pinned LICENSE.md and CONTRIBUTING.md to build the runtime.
-The upstream route runs `bun sync-webkit-source`, then `bun run build:local`.
-These commands rebuild JavaScriptCore and Bun's bindings instead of substituting a prebuilt WebKit.
-The pinned build recipe is `scripts/build/deps/webkit.ts` in the Bun source archive.
-Use its local build mode and the pinned WebKit sources when modifying the library.
-Bun's upstream build also needs its documented compiler, SDK, system libraries, and build tools.
-The supplied inputs do not include every platform SDK or compiler binary.
+Use the component manifest and `SHA256SUMS` to verify the supplied source archives, Cargo crates, and build recipes.
+The rebuild archive includes the component inventory. You also need the compilers, SDKs, system libraries, and build tools in Bun's instructions.
 
-With the source archive extracted and locked application dependencies installed, run:
+| Component | Pinned source |
+| --- | --- |
+| Bun 1.4.4 | `38afee6c84fcf48c0edb2466aa4b27d287a59c30` |
+| WebKit | `d6375c72affe0f70222cdcb45012b10f0bf3a9d5` |
+| ICU 78.3 | WebKit's `icu/source.json`. The 74.2 files in `Source/WTF/icu` are compatibility headers. |
+
+The inputs include the ICU data recipes and patch, plus the build scripts from `shell/` and `.github/`.
+
+## Build the runtime
+
+Follow the pinned Bun [license and build instructions](https://github.com/oven-sh/bun/blob/38afee6c84fcf48c0edb2466aa4b27d287a59c30/LICENSE.md) and its `CONTRIBUTING.md`.
+From the Bun source directory, use the upstream build route.
+
+```sh
+bun sync-webkit-source
+bun run build:local
+```
+
+This route rebuilds JavaScriptCore and Bun's bindings.
+For library changes, use local build mode in `scripts/build/deps/webkit.ts` with the pinned WebKit sources.
+
+## Compile Modgud
+
+From the extracted Modgud source, provide the rebuilt Linux x64 Bun executable and the desired output path.
 
 ```sh
 bun install --frozen-lockfile
-python3 release/relink.py --runtime /absolute/path/to/rebuilt/bun --out /absolute/path/to/modgud
+python3 release/relink.py \
+  --runtime /absolute/path/to/rebuilt/bun \
+  --out /absolute/path/to/modgud
+/absolute/path/to/modgud --version
 ```
 
-`relink.py` obtains canonical release facts from locked Loom 0.20.0 using its documented `--define` interface.
-It passes those facts to Bun's `--compile-executable-path` interface without modifying Loom or application behavior.
-The ordinary release build remains `bun run build`.
+The script obtains release metadata from the locked Loom build tool through `--define`.
+It supplies your runtime to the [Bun compiler](https://bun.com/docs/bundler) through `--compile-executable-path`.
+The current source locks Loom 0.20.0. The original prerelease used Loom 0.18.0.
 
-The supplied-runtime route was exercised with an unmodified Bun 1.4.4 Linux executable and the resulting executable reports `modgud v0.1.0`.
-This proves the compiler accepts a local replacement runtime. It does not prove a modified WebKit build succeeded.
-No full WebKit compilation was run during candidate preparation.
+For a standard Linux x64 release build with the default runtime, use the workspace build.
 
-Upstream references:
+```sh
+bun run build
+```
 
-- [Pinned Bun license and build route](https://github.com/oven-sh/bun/blob/38afee6c84fcf48c0edb2466aa4b27d287a59c30/LICENSE.md)
-- [Bun compiler options](https://bun.com/docs/bundler)
+## Scope of verification
 
-The release uses ICU 78.3 from WebKit `icu/source.json`, with the icu/ data-repacking recipes and patch.
-These are supplied with shell/ and .github/ release build scripts. The 74.2 headers in Source/WTF/icu are compatibility headers, not the release ICU source pin.
+The test with an unmodified Bun 1.4.4 Linux executable produced this result.
+
+```text
+modgud v0.1.0
+```
+
+The test confirms that the compiler accepts a supplied local runtime.
+It did not include a full WebKit compilation or a build with a modified library.

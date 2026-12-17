@@ -1,65 +1,108 @@
-# Modgud Glossary
+# Modgud glossary
 
-Modgud is an MCP auth proxy that lets remote callers reach local MCP tools. These terms name what it guards and who it lets through.
+These terms describe who can use a tool and how a request reaches it.
 
-## Language
+## Access
 
-**Service**:
-A local MCP tool that Modgud serves at its own path, such as Norn at `/norn/mcp`. Modgud runs a process Service as a Child, and reaches an HTTP Service at a loopback URL.
-_Avoid_: Backend, upstream, server (when meaning the tool)
+**Caller**
 
-**HTTP Service**:
-A Service that serves MCP itself over Streamable HTTP at a loopback URL, behind a bearer token, so Modgud reaches it through a Link instead of running it. The other kind is a process Service. [ADR-0005](decisions/0005-an-http-service-is-reached-through-one-link-per-grant.md) settles it.
-_Avoid_: Upstream, remote Service
+An MCP client that requests a Service through Modgud. A chat application or CLI agent can be a Caller.
 
-**Caller**:
-The client that reaches a Service through Modgud, such as Claude chat, ChatGPT, or a fleet agent.
-_Avoid_: User (a Caller is a client, not a person)
+_Avoid_ “user” for the client.
 
-**Grant**:
-The admin-managed permission for one Caller to reach one Service until an expiry. It carries the Caller's label, its Selectors, and an optional Identity. Every credential a Caller holds derives from a Grant and dies with it.
-_Avoid_: Token, API key (those are credentials derived from a Grant)
+**Grant**
 
-**Selector**:
-An entry in a Grant's allow or deny list that matches tools by name, by standard tool hint, or by Group.
-_Avoid_: Rule, filter (a filter is the result of all Selectors)
+Permission to reach one Service. Callers that use the same static token share one Grant and its limits.
+Each approved OAuth connection has its own Grant.
 
-**Group**:
-A label a Service declares in its own tool definitions, such as `admin`, so Grants can select those tools together. A tool lists its Groups in its `_meta` under its Service's Group key, `com.dbtlr.modgud/groups` by default; [ADR-0001](decisions/0001-callers-reach-services-through-grants-modgud-is-its-own-oauth-server.md) fixes the schema.
-_Avoid_: Category, tag
+_Avoid_ “token” and “API key” for the permission.
 
-**Identity**:
-The opaque value a Grant passes to its Service to say who the Caller acts for, such as the Mimir user `drew`. Modgud asserts it; the Service decides what it permits.
-_Avoid_: User token, credential
+**Authorization**
 
-**Pairing code**:
-A single-use, short-lived code minted from a Grant and entered on the Approval page to approve one chat-client Authorization for that Grant. In Phase 1, `modgud pair` mints it for the temporary credential harness.
-_Avoid_: Invite, one-time password
+One approved OAuth connection between a client and a Service, with a specific redirect URI.
+The Authorization lasts until it expires or Modgud revokes it.
 
-**Approval page**:
-The page at Modgud's OAuth authorization endpoint where a person sees a chat client's name and the redirect URI its authorization code will be sent to, then enters a Pairing code to approve that client's authorization. It is served only on the Admin listener.
-_Avoid_: Login page, consent screen
+_Avoid_ “login” and “consent”.
 
-**Public listener**:
-The listener that binds localhost, is reached only through the tunnel, and serves only the Service endpoints and the OAuth endpoints that chat-client servers call.
-_Avoid_: Frontend, gateway
+**Pairing code**
 
-**Admin listener**:
-The listener that binds a tailnet address, or loopback behind a tailnet forward, and serves the Approval page, the admin API, and the admin panel.
-_Avoid_: Private port, backend
+A short-lived code that a person can use once to approve a client.
 
-**Authorization**:
-One approved chat-client connection: a client, the redirect URI it was approved for, and the Service it reaches, from approval until it expires or is revoked. Its access and refresh tokens derive from it, and the Sessions it opens are bound to it.
-_Avoid_: Consent, login
+_Avoid_ “invite” and “password”.
 
-**Session**:
-One MCP session between a Caller and a Service under one Grant, from `initialize` until the Caller deletes it, it idles out, it is evicted, a new Child or Link no longer matches what it was given, its Grant is revoked or expires, or Modgud shuts down. It outlives the Child or Link that serves it.
-_Avoid_: Connection, conversation
+**Approval page**
 
-**Child**:
-The Service process Modgud runs for one Grant, started on demand and shared by every Session of that Grant, with the Grant's Identity in its environment.
-_Avoid_: Worker, instance
+The private page that shows the client, redirect URI, and Service before a person approves or denies access.
 
-**Link**:
-What Modgud holds for one Grant's use of an HTTP Service, in the Child's place: the Service's initialize result and tool list, and the Grant's requests in flight. It is started on demand and stopped when idle, like a Child, but owns no process.
-_Avoid_: Connection (a Link outlives TCP connections), Child (a Child is a process)
+_Avoid_ “login page” and “consent screen”.
+
+## Services and Sessions
+
+**Service**
+
+A local MCP server that Modgud makes available at its own path. A process Service runs as a Child.
+
+_Avoid_ “backend” and “upstream” for the Service.
+
+**HTTP Service**
+
+A Service that already accepts Streamable HTTP on loopback and requires a bearer token.
+
+_Avoid_ “remote Service”.
+
+**Session**
+
+An MCP session between a Caller and a Service under one Grant. A Session can outlive the Child or Link that serves it.
+
+_Avoid_ “connection” and “conversation”.
+
+**Child**
+
+The process that Modgud starts on demand for one Grant. The Grant's Sessions share it.
+
+_Avoid_ “worker” and “instance”.
+
+**Link**
+
+The state Modgud keeps for one Grant to use an HTTP Service. A Link can outlive individual HTTP connections.
+
+_Avoid_ “connection” and “Child”.
+
+## Listeners
+
+**Public listener**
+
+The loopback listener behind the public tunnel. It serves MCP and the OAuth endpoints that client programs call.
+
+_Avoid_ “frontend” and “gateway”.
+
+**Admin listener**
+
+The private listener for the Approval page. It binds a tailnet address or loopback behind a private forward.
+
+_Avoid_ “backend” and “private port”.
+
+## Terms in the proposed Grant design
+
+[ADR-0001](decisions/0001-callers-reach-services-through-grants-modgud-is-its-own-oauth-server.md) describes the following terms.
+Current Grants do not filter tools or supply an Identity.
+
+**Selector**
+
+An entry in a Grant's allow or deny list. It matches tools by name, standard hint, or Group.
+
+_Avoid_ “rule” and “filter”.
+
+**Group**
+
+A label that a Service declares for related tools so one Selector can match them together.
+
+_Avoid_ “category” and “tag”.
+
+**Identity**
+
+A value that tells the Service who the Caller acts for. The Service decides what that Identity permits.
+
+_Avoid_ “user token” and “credential”.
+
+[Documentation](README.md)

@@ -1,13 +1,18 @@
 ---
 type: adr
 title: ADR-0006 - Each Grant sends a bounded number of tool calls per minute, and a refused call gets a tool error the model can read
-description: "Modgud rate-limits the tools/call requests it sends to a Service, per Grant, for every Service: at most a Service's max_tool_calls_per_minute (120 by default) in any 60 seconds. A call past the limit is not sent; it gets a tool result with isError true whose fixed text says how many seconds to wait. In Phase 2 a Grant may override its Service's limit."
+description: "Each Grant has a limit on tool calls in any 60 seconds. A refused call returns a tool error with a retry delay."
 status: proposed
 created: 2026-11-20
-modified: 2026-11-24
+modified: 2026-12-17
 ---
 
 # Each Grant sends a bounded number of tool calls per minute, and a refused call gets a tool error the model can read
+
+Each Grant has a limit on tool calls in any 60 seconds. A refused call returns a tool error with a retry delay.
+See [limits and errors](../limits.md#tool-calls) for current behavior. Per-Grant overrides belong to the proposed design.
+
+[Decision](#decision) · [Alternatives](#considered-options) · [Consequences](#consequences) · [All records](README.md)
 
 ## Context
 
@@ -19,14 +24,46 @@ The spec defines two ways to fail a tool call, and tells clients how to treat ea
 
 ## Decision
 
-- **Modgud limits the `tools/call` requests it sends to a Service, per Grant.** A Grant sends at most its limit of `tools/call` requests to its Service in any 60 seconds, counted over a sliding window. This applies to every Service, process or HTTP, and to every Child and Link of the Grant, so a Service restart, idle stop, or new Link does not reset the count.
-- **A call counts when Modgud hands it to the Child or Link.** Just before it hands a Caller's `tools/call` to the Grant's Child or Link to send, Modgud checks the Grant's window. A call that fits is handed over and counts, whether or not it then reaches the Service: a Link's POST that fails, or a Child that exits before reading it, does not give the count back. A call that does not fit is not sent and does not count. A call Modgud answers itself without handing it over never counts: one refused by this limit, one refused for ADR-0002's request limit, one for a tool the Grant's Selectors hide or the Service does not have ([ADR-0001](0001-callers-reach-services-through-grants-modgud-is-its-own-oauth-server.md)), and one that fails before it is sent because its Session or Grant ended or its Child or Link could not start. A sent call that is later cancelled still counts. No other method counts.
-- **A refused call gets a tool error.** Modgud answers it with a `CallToolResult` whose `isError` is `true`, whose `content` is one text block, and whose `_meta` holds `com.dbtlr.modgud/retryAfterSeconds`, the number of whole seconds until one more call fits the window, rounded up and at least 1. The text is fixed apart from its two numbers: `Rate limit reached: the limit is <limit> tool calls per minute. Try again in <seconds> seconds.`, with `tool call` in place of `tool calls` when the limit is 1, and `second` in place of `seconds` when the wait is 1. This is the one error Modgud answers in a Child's place whose text is not wholly fixed, as an exception to ADR-0002's rule that Modgud's own errors are generic; the numbers say nothing about the Service. The result carries no `structuredContent`. The refusal goes to the Caller on the request's stream like any other response. When Modgud serves 2026-07-28 Callers, their translation carries the refusal as it carries any tool result, and a Caller's retry is a new `tools/call` that counts again.
+### Which calls count
+
+The sliding window counts only `tools/call` requests that Modgud hands to a Child or Link. Each Grant has one window across all its Sessions. A Service restart, idle stop, or new Link preserves the count.
+
+Modgud checks the window immediately before it hands over a call. A sent call counts even if the POST fails, the Child exits before reading it, or the Caller cancels it.
+A call that does not fit stays out of the window and never reaches the Service.
+
+A call that Modgud answers locally does not count. This includes refusals under ADR-0002's request limit and the proposed [Selector checks](0001-callers-reach-services-through-grants-modgud-is-its-own-oauth-server.md).
+A Session or Grant ending before handoff, or a Child or Link failing to start, also leaves the count unchanged.
+
+### Response to a refused call
+
+The response is a `CallToolResult` on the request stream with `isError` set to `true` and one text block.
+It has no `structuredContent`. The `_meta` field `com.dbtlr.modgud/retryAfterSeconds` gives the wait until another call fits.
+Modgud rounds up to whole seconds, with a minimum of one.
+
+```text
+Rate limit reached: the limit is <limit> tool calls per minute. Try again in <seconds> seconds.
+```
+
+Modgud uses the singular `tool call` or `second` when the corresponding value is one.
+The two numbers are the only variable details. This exception to ADR-0002's generic errors reveals no Service details.
+A future translation for `2026-07-28` Callers must preserve this tool result. A retry is a new call subject to the same limit.
+
+### Configuration
+
 - **The limit is `max_tool_calls_per_minute`, set per Service.** It is an integer from 1 to 6000, 120 by default, and applies to both process and HTTP Services. A value outside that range is a configuration error, and Modgud does not start. There is no setting that turns the limit off.
 - **In Phase 1, each harness credential is its own Grant.** The static token and each harness Authorization each count against their own window, at their Service's limit, as ADR-0001 already treats them for Session binding.
-- **In Phase 2, a Grant may override its Service's limit.** A Grant record carries an optional `max_tool_calls_per_minute` with the same range. When it is absent, the Service's setting applies. The Grant's window is checked against its current limit, so a change to the Grant record takes effect as soon as Modgud applies other changes to that Grant record, and calls already counted stay counted. The Service's setting lives in the configuration file, which Modgud reads at start, so a change to it takes effect when Modgud restarts.
-- **Modgud logs a limited episode, not each refusal.** An episode starts when this limit refuses a Grant's call while the Grant is not in an episode, and Modgud then logs a warning naming the Grant and the limit. The episode ends at the first call handed to the Child or Link after a full 60 seconds in which this limit refused none of the Grant's calls, or when the Grant ends or Modgud shuts down. When it ends, Modgud logs at info level how many of the Grant's calls this limit refused during the episode, the first included. Calls answered for any other reason neither start nor end an episode. Each episode costs two log lines, and a Grant's next episode starts at least 60 seconds after the last one started, however the Caller times its calls.
-- **The count lives in memory with the Grant.** Modgud keeps each Grant's window and episode in memory with the rest of what it holds for the Grant, from the Grant's first request until the Grant ends or Modgud shuts down. A window holds only the timestamps of counted calls, never more than the highest limit, 6000, and drops those older than 60 seconds when it is next checked. A restart of Modgud starts every window empty.
+- **Phase 2 override.** A Grant can specify `max_tool_calls_per_minute` in the same range. Without an override, the Service setting applies. A Grant change takes effect with its other record changes and preserves calls already counted. Service configuration changes take effect on restart.
+
+### Logging and retention
+
+The first refusal starts an episode and logs a warning with the Grant and limit.
+After 60 seconds without a refusal, the next call sent to the Service ends the episode.
+Grant end or shutdown also ends it. Modgud then logs the total refused, including the first, at `info` level.
+Calls answered for other reasons have no effect.
+Each episode produces two log entries. Consecutive episodes for a continuing Grant start at least 60 seconds apart.
+
+Modgud keeps the episode and window in memory from the Grant's first request until the Grant ends or Modgud stops. The window stores only timestamps, at most 6000. At the next check, Modgud removes entries outside the 60-second window. A restart clears every window.
+
 - **Registration and Pairing limits are unchanged.** This decision covers tool calls by Callers that hold a valid credential. ADR-0001's open item on abuse limits for client registration, Pairing code entry, and metadata fetches stays as it is.
 
 ## Considered options
@@ -55,3 +92,4 @@ The limit bounds tool calls per Grant, not across Grants: a Service behind many 
 
 - 2026-11-20: Proposed. It becomes accepted once the limit is implemented and the refusal is checked against claude.ai and ChatGPT on the deployed path.
 - 2026-11-24: Addendum. ADR-0002's request limit, which logged every refusal when this decision was written, now logs its refusals as episodes through the same mechanism as this limit.
+- 2026-12-17. Restated the decision in simpler English. The rules and status are unchanged.

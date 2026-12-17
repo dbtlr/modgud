@@ -1,17 +1,29 @@
 ---
 type: adr
 title: ADR-0005 - An HTTP Service is reached through one Link per Grant, behind the same Sessions as a Child
-description: "A Service may be a loopback Streamable HTTP MCP server instead of a process. Modgud reaches it through one Link per Grant, which takes the Child's place under ADR-0002's Sessions and Messages rules: Modgud initializes it once at 2025-11-25, sends each request as its own POST with a bearer read from a file, re-fetches the tool list once it is older than a configured maximum age, and stops the Link when idle, when the Service refuses the connection or the bearer, or when the Service's session ends. An HTTP Service receives no Identity in v1."
+description: "Each Grant uses one Link to reach a local HTTP Service. Sessions follow the same rules as for a Child."
 status: proposed
 created: 2026-11-20
-modified: 2026-11-20
+modified: 2026-12-17
 ---
 
 # An HTTP Service is reached through one Link per Grant, behind the same Sessions as a Child
 
+Each Grant uses one Link to reach a local HTTP Service. Sessions follow the same rules as for a Child.
+See [HTTP Service settings](../services.md#http-service) for current builds. The tool-list freshness rules apply when Modgud enforces Selectors.
+
+[Decision](#decision) · [Alternatives](#considered-options) · [Consequences](#consequences) · [All records](README.md)
+
 ## Context
 
-[ADR-0002](0002-each-grant-shares-one-child-identity-enters-through-the-environment.md) settles Services that Modgud runs as processes and leaves HTTP Services as a future extension. Norn's next build serves MCP itself: `norn serve` binds a loopback address, answers MCP at `/mcp` over Streamable HTTP, and requires `Authorization: Bearer <secret>` with a secret from its token file, `<config_dir>/tokens.toml`, whose `[tokens.<label>]` tables each hold a `secret`. It re-reads that file on every request. It speaks 2025-11-25 through `initialize` and 2026-07-28 statelessly, issues no `Mcp-Session-Id`, answers GET and DELETE with 405, sends one `application/json` answer per POST, sends no server-initiated messages, and refuses any request that carries an `Origin` header. It needs no caller Identity. Norn's `/mcp` was not yet built when this decision was written, so these behaviors are Norn's stated contract, not observed ones.
+[ADR-0002](0002-each-grant-shares-one-child-identity-enters-through-the-environment.md) covers processes. Norn provided a use case for a separate HTTP server.
+At the time of this decision, Norn had specified the following behavior for its planned endpoint. The proposal relied on that specification. No test observations were available.
+
+- The server binds loopback and serves Streamable HTTP at `/mcp`. It rejects requests with an `Origin` header.
+- Each request requires `Authorization: Bearer <secret>`. Norn reads `<config_dir>/tokens.toml` on every request. Each `[tokens.<label>]` table holds a `secret`.
+- The server supports `2025-11-25` through `initialize` and stateless `2026-07-28`. It issues no `Mcp-Session-Id`.
+- GET and DELETE return HTTP 405. Each POST gets one JSON reply. The server sends no requests or notifications of its own.
+- Norn needs no Caller Identity.
 
 Everything Modgud does for Callers lives in its Sessions: binding to a Grant, eviction, request limits, renumbering, stream bounds, and, from Phase 2, Selector enforcement. Callers such as claude.ai and ChatGPT still expect a 2025-era Session.
 
@@ -21,31 +33,79 @@ Everything Modgud does for Callers lives in its Sessions: binding to a Grant, ev
 
 - **A Service is a process Service or an HTTP Service.** A process Service is configured with `command`, and Modgud runs it as a Child under ADR-0002. An HTTP Service is configured with `url` instead, and Modgud reaches it over Streamable HTTP. A Service names exactly one of the two, and a Service that names both, or neither, is a configuration error.
 - **One Link per Grant, in the Child's place.** For an HTTP Service, each Grant has one Link: the `initialize` result and tool list Modgud holds for that Grant, and the Grant's requests in flight on the Service. A Link owns no process. One Link never serves two Grants. Every rule ADR-0002 states for a Grant's Child, under Sessions and Messages, applies to a Grant's Link unless this decision says otherwise. That covers Session binding, the Session and request limits, eviction, renumbering of request ids and progress tokens, the requests Modgud answers itself, generic errors, unresumable and bounded streams, and a Session outliving what serves it. So do [ADR-0001](0001-callers-reach-services-through-grants-modgud-is-its-own-oauth-server.md)'s Selectors and visible tool list.
-- **Modgud is the Service's only client in the Link.** Modgud builds every request to the Service itself and forwards nothing from a Caller's HTTP request: no header, cookie, or query. It sends `Authorization: Bearer <secret>`, `Content-Type: application/json`, `Accept: application/json, text/event-stream`, `Accept-Encoding: identity`, after `initialize` an `MCP-Protocol-Version` that names the version the Service's `initialize` result gave and never a value taken from a message, and the Service's `Mcp-Session-Id` when it issued one. Beyond these it sends only what HTTP and Bun's `fetch` add themselves: `Host`, `Content-Length`, `Connection`, and a `User-Agent` that names Modgud. It sends no `Origin` header. It never follows a redirect. It connects to the URL's address directly and never through a proxy, whatever proxy variables Modgud's environment sets, because Bun's `fetch` otherwise honors `HTTP_PROXY` and would hand the bearer to the proxy.
+- **Modgud builds the HTTP request.** It forwards no Caller headers, cookies, or query. It connects directly to the configured address, bypasses all proxy settings, and follows no redirects. A proxy could otherwise receive the bearer. Requests omit `Origin`.
+
+The Link sets the following headers for JSON requests.
+
+```http
+Authorization: Bearer <secret>
+Content-Type: application/json
+Accept: application/json, text/event-stream
+Accept-Encoding: identity
+```
+
+After initialization, `MCP-Protocol-Version` comes from the Service's initialization result. It never comes from a later message.
+The Link also sends any `Mcp-Session-Id` that the Service issued.
+HTTP and Bun's `fetch` supply `Host`, `Content-Length`, `Connection`, and a `User-Agent` that names Modgud.
 
 ### Configuration
 
-- **`url` is a loopback `http` URL.** It uses the `http` scheme, its host is the loopback address `127.0.0.1` or `[::1]`, written in any form the URL parser normalizes to one of them, and it has no user information, query, or fragment. Its path, `/` included, is the Service's MCP endpoint, such as `http://127.0.0.1:28472/mcp`. Modgud refuses any other URL, including one that names a host such as `localhost`: Bun resolves `localhost` to `::1` before `127.0.0.1`, so a name could reach an address the Service does not bind. Plain HTTP carries the bearer, so it never leaves the host, and the Service runs on Modgud's host as ADR-0001 requires.
-- **The bearer comes from a file.** `bearer_file` names the file, as an absolute path or one starting with `~/`, which expands to home as `store.path` does. Without `bearer_key`, the secret is the file's contents with surrounding whitespace removed. With `bearer_key`, a dotted path such as `tokens.default.secret`, Modgud parses the file as TOML and takes the string at that path; each dot separates two keys, so the path cannot name a key that contains a dot. The file must be a regular file of at most 64 KiB, so that a FIFO, a device, or a huge file can neither stall nor exhaust a Link start, and the secret must be non-empty and hold only visible ASCII characters. Norn's own token file therefore works unchanged, with `bearer_key = "tokens.<label>.secret"`, and so does any server whose secret sits alone in a file.
+- **Loopback URL.** The `url` scheme must be `http`. Its host must normalize to `127.0.0.1` or `[::1]`. The path, including `/`, names the MCP endpoint. For example, `http://127.0.0.1:28472/mcp` is valid. User information, queries, and fragments are invalid. Modgud also rejects hostnames. Bun can resolve `localhost` to `::1` before `127.0.0.1`, even if the Service listens only on IPv4. The bearer travels over plain HTTP and must stay on the host.
+- **Bearer file.** The `bearer_file` path must be absolute or start with `~/`. Modgud expands the home directory as it does for `store.path`. The file must be a regular file of at most 64 KiB. This excludes devices, pipes, and large inputs that could block startup or exhaust memory. By default, Modgud trims surrounding whitespace and uses the entire file. With `bearer_key` it reads a TOML string at a dotted path such as `tokens.default.secret`. Each dot separates keys, so a key cannot contain a dot. This supports Norn's `tokens.<label>.secret` layout. Both forms require a nonempty token of visible ASCII characters.
 - **Modgud reads the bearer when a Link starts.** It does not read it at startup, so Modgud starts even when the Service has not yet created its token file. A missing or unreadable file, a file that is not valid TOML when `bearer_key` is set, a path that names no string, or an invalid secret makes that start fail. Modgud logs a warning that names the Service, the file, and which of these happened, never the parser's message, which can quote the file's contents. Modgud never logs the secret.
 - **`tool_list_max_age_seconds`** sets how old the stored tool list may be when a `tools/call` is checked against it: 60 by default, from 1 to 3600.
 - **`idle_timeout_minutes` keeps its meaning,** with the same default and range as for a process Service. An HTTP Service takes none of `args`, `command`, `cwd`, `env`, or `identity_env`.
 
 ### The Link's life
 
-- **A Link starts on demand.** Modgud starts a Grant's Link when the Grant has no Link running and a Caller's `initialize` needs the Link's result or a request must be forwarded, as ADR-0002 starts a Child. A failed start fails what waits for it as ADR-0002 says: an `initialize` gets HTTP 502, and a request on an open Session a JSON-RPC error response. To start it, Modgud reads the bearer, POSTs one `initialize` request that asks for protocol version `2025-11-25`, with client information naming Modgud and no client capabilities, then POSTs `notifications/initialized`. Once Selectors are enforced in Phase 2, it then fetches every page of `tools/list`, as ADR-0001 requires. These start requests are sent, answered, and bounded like every other request below, and share one 30-second deadline. A start fails when it misses the deadline, when the bearer cannot be read, when any start request gets a bad answer or an answer that would stop a running Link, a 404 on the session id included, or when the Service answers `initialize` with an error, with a protocol version that is not a 2025-era version Modgud supports, with a malformed result, or with a result whose capabilities or server information nest deeper than 64 levels, as ADR-0002 stops a Child. A failed start counts as a failure under ADR-0002's backoff. A start that succeeds keeps the result, which replaces the result an earlier Link gave, and ADR-0002's check of each Session against a changed result applies.
+A Link starts when a Caller needs an initialization result or a forwarded request and the Grant has no running Link.
+All startup steps share a 30-second deadline and the usual request limits.
+
+1. Read the bearer.
+2. POST `initialize` for `2025-11-25` with Modgud's client information and no client capabilities.
+3. POST `notifications/initialized`.
+4. Once Phase 2 enforces Selectors, fetch every page of `tools/list` as ADR-0001 requires.
+
+The start fails on timeout, an unreadable bearer, a bad reply, or a response that would stop a running Link.
+This includes HTTP 404 on the session ID.
+Initialization must succeed with a supported 2025 protocol revision and a valid result.
+Capabilities and server information cannot exceed 64 levels of nesting.
+
+A failed start triggers ADR-0002's retry delay. Waiting initialization requests get HTTP 502. Requests on open Sessions get JSON-RPC errors.
+A successful start replaces the previous result. Modgud checks existing Sessions for compatibility as specified in ADR-0002.
+
 - **Modgud speaks the 2025-era protocol to every HTTP Service.** It asks for `2025-11-25`, never probes 2026-07-28, and never sends `server/discover`. Whether Modgud speaks 2026-07-28 to a Service that supports it is settled with the design for 2026-07-28 Callers (ADR-0002, MCP revision 2026-07-28), for Children and Links alike.
+
+### Requests and responses
+
 - **A Service's `Mcp-Session-Id` binds the Link.** When the Service answers `initialize` with an `Mcp-Session-Id`, Modgud sends it on every later request of that Link and on no other Link. When a Link with a session id stops, other than for a 401 or a 404 on that id, Modgud sends the Service one DELETE with that id and the bearer the Link started with. Its answer, whatever it is, is ignored and stops nothing.
-- **Each request is one POST.** Modgud sends each request, its own or a Caller's, in its own POST and reads the answer, whether the Service sends one `application/json` message or a `text/event-stream`. On a stream, each event's data is one JSON-RPC message; events with empty data, comments, and `id` and `retry` fields are ignored. The response and every progress notification reach their request as they would from a Child, and Modgud stops reading once the response has arrived. Modgud never resumes a stream, so a Service that ends a stream before its response, expecting the client to resume it with a GET, fails that request. A notification or a response Modgud sends, such as its answer to a Service's `ping`, goes in its own POST, and Modgud expects 202 with no body.
-- **Modgud's own notifications, responses, and DELETEs are bounded.** Apart from the start's requests, which the start's deadline bounds, each has 2 seconds. A Link holds at most 64 cancellations in flight, its one DELETE apart from them, and apart from both at most 64 answers to the Service's requests, so cancellations never crowd out an answer to the Service's `ping`. One more of either kind is dropped and logged. For a Service without a session id, a dropped cancellation is backed up by the abort; a Service with a session id learns of that request's cancellation only when its own session ends. Only a Service with 64 requests awaiting answers loses an answer. Shutdown waits no longer than 2 seconds for them.
+- **One POST per request.** The answer can be one `application/json` message or a `text/event-stream`. Each event's data holds one JSON-RPC message. Modgud ignores empty data, comments, and `id` and `retry` fields. It routes progress and the response as for a Child. It stops reading after the response. An early stream closure fails the request because Modgud never resumes the stream. Each outgoing notification or reply, including a reply to `ping`, uses its own POST. The expected answer is HTTP 202 without a body.
+- **Other traffic.** Outside startup, each notification, response, or DELETE has two seconds. A Link can have 64 cancellations, one DELETE, and 64 answers to Service requests in progress at once. Separate limits keep cancellations from blocking replies to `ping`. Modgud drops and logs excess cancellations and replies. It still aborts the POST if it drops a cancellation. A Service with a session ID then learns about cancellation only when its session ends. Shutdown waits up to two seconds for these messages.
 - **A message is at most 10 MiB,** the same bound as a Child's message, counted after any decoding. An event counts toward the bound as Modgud reads it, whether or not it has ended. A larger message is a bad answer to its request.
 - **Messages the Service sends outside a response follow ADR-0002.** `notifications/tools/list_changed` and the other list-change notifications go to every Session of the Grant, and a tool list change makes Modgud fetch the tool list again. A logging notification goes to Modgud's log. A request from the Service gets ADR-0002's answer, POSTed back to the Service. Modgud opens no GET stream on the Service, so it sees only the messages the Service sends on a POST's stream.
-- **The stored tool list has a maximum age.** Once Selectors are enforced, Modgud checks a Caller's `tools/call` against the stored tool list only when that list's fetch started no more than `tool_list_max_age_seconds` earlier and no `notifications/tools/list_changed` has arrived since that fetch started. Otherwise the call waits while Modgud fetches every page of `tools/list` again, and calls that arrive meanwhile wait for the same fetch. A Link runs one tool list fetch at a time, and a `notifications/tools/list_changed` that arrives during a fetch makes Modgud fetch again once that fetch ends, so an older answer never replaces a newer one. A fetch has 30 seconds, and a fetch that misses that deadline or gets a bad answer leaves the stored list as it was. A call waits at most 30 seconds in all, counted from when it began waiting for a fresh list, after any Link start it waited for, and across every fetch it waits for: it is checked against the first list that, when the call is released, meets both conditions above, and it fails when its 30 seconds pass first or when a fetch it waits for fails. A list's age counts from the start of its fetch, so a Service whose tool list takes longer to fetch than `tool_list_max_age_seconds` fails its calls instead of passing them against old data. A Child needs no such rule, because its tool list changes only with the notification ADR-0001 requires or with a new process, while an HTTP Service can be upgraded behind a running Link without either.
+
+### Tool list freshness
+
+Once Modgud enforces Selectors, it can check a call only against a fresh tool list.
+The fetch must have started within `tool_list_max_age_seconds`. No `notifications/tools/list_changed` may have arrived since it started.
+
+If the list is stale, calls wait for one shared fetch of every page.
+A change notification during that fetch triggers another fetch when it ends. This prevents an older reply from replacing a newer list.
+Each fetch has 30 seconds. A late or bad reply leaves the old list in place and fails the waiting calls.
+
+Each call also has a total wait of 30 seconds, starting after any Link startup.
+It uses the first list that meets both conditions when the call leaves the queue.
+A slow fetch can therefore produce an already stale list. Modgud fails the call when the wait expires.
+A Child only changes its list after a notification or process replacement.
+An HTTP Service can change without either event.
+
+### Cancellation and recovery
+
 - **Cancelling a request aborts its POST.** For a Caller's `notifications/cancelled`, or a request of a Session that ends, Modgud POSTs the renumbered `notifications/cancelled` to the Service and then aborts that request's POST. A Service without a session id cannot match a cancellation sent in another POST to its request, so for such a Service, Norn included, the abort is the only cancellation it can see. Either way, stopping the work is up to the Service, which may still finish a cancelled request. Because it may keep working, a cancelled request keeps counting against the Grant's request limit for 60 seconds after it was cancelled. ADR-0002 also releases a Child's cancelled request when the Child answers it or stops, because a stopped Child's work stops with it; a Link has no such signal.
 - **A Link stops when idle.** The idle clock starts once the Link has started. A Link stops once its Service's idle timeout passes with no message in either direction between Modgud and the Service. A request in flight does not hold it open, as for a Child.
-- **A Link stops when the Service cannot be reached or refuses Modgud.** These answers show that the Link, not one request, is broken: the Service refuses the TCP connection, answers any POST of a running Link with 401, or answers with 404 a POST that carries the Service's session id. A DELETE's answer never counts. Each stops the Link. A refused connection or a 401 counts as a failure under ADR-0002's backoff. A 404 on the session id does not, because the transport tells a client to start a new session then: the next request or `initialize` starts a new Link, whose `initialize` carries no session id, and a start that fails then counts as a failure. The next start reads the bearer again, so a rotated token takes effect after one 401.
-- **Any other bad answer fails only its request.** A status other than 200 for a request or 202 for a notification or response, a redirect, a reset or closed connection, a body that is neither one JSON-RPC message nor an event stream, a response whose id is not the request's, a stream that ends before its response, or a message over 10 MiB gives that request Modgud's generic error response and leaves the Link running. Bun reports a reset, a close before the answer, and a reused keep-alive connection that the Service had already closed alike, so none of them stops the Link. A bad answer to a notification, other than one that stops the Link, is logged and dropped.
-- **Stopping a Link cancels its work.** When a Link stops, every Caller request in flight on it gets a JSON-RPC error response at once, and the Grant's Sessions stay open, as when a Child exits. Each of those requests is cancelled as above, and keeps counting against the Grant's request limit for 60 seconds whatever stopped the Link, except that Modgud sends no `notifications/cancelled` when the Link stopped because the Service refused the connection, answered 401, or answered 404 on its session id, and only aborts the POST. Answers to a stopped Link's POSTs, its cancellations and its DELETE, never stop a Link and never count toward backoff. A new Link may start at once; nothing waits for an exit. Unlike a stopped Child's work, a stopped Link's work may still finish on the Service. A Grant's end stops the Link as ADR-0002 stops a Child. On shutdown, Modgud sends each cancellation and the DELETE, aborts every Caller request's POST without waiting for its answer, and waits for its own POSTs no longer than their 2 seconds.
+- **Link failures.** A refused TCP connection, HTTP 401 on a POST, or HTTP 404 on a POST with the Service's session ID stops a running Link. A DELETE response never stops it. A refused connection or 401 triggers ADR-0002's delay. A 404 allows an immediate new session. The next request or initialization starts a fresh Link without the old session ID. A failure during that start counts toward the delay. Each start reads the bearer again, so a rotated token takes effect after one 401.
+- **Other failures.** An unexpected status, redirect, connection reset, early close, invalid body, wrong response ID, or oversized message fails only that request. The Caller receives a generic error. Bun reports several connection errors alike, including a stale keepalive connection. None of these errors alone stops the Link. Modgud logs and drops a bad reply to a notification unless the reply stops the Link.
+- **Work at shutdown.** When a Link stops, Modgud fails active requests immediately with JSON-RPC errors. Sessions stay open unless the Grant ends or Modgud shuts down. Requests still count for 60 seconds because work can continue on the Service. Modgud sends cancellations and aborts the POSTs. After a refused connection, HTTP 401, or session ID 404, it only aborts them. Late replies, including replies to cancellations and DELETE, cannot stop a new Link or affect the retry delay. A replacement need not wait for a process exit. Grant end stops the Link as in ADR-0002. During shutdown, Modgud sends cancellations and the applicable DELETE. It aborts Caller POSTs immediately and waits up to two seconds for its own messages.
 
 ### Identity
 
@@ -76,7 +136,8 @@ Bun's `fetch` holds at most 256 requests in flight across the whole process by d
 A Caller that retries after a Link stops, or after cancelling, may run a tool call twice, because the first call may still finish on the Service. After a Link stops with many requests in flight, the Grant can sit at its request limit for up to 60 seconds.
 A tool call that runs longer than the Service's idle timeout without any message in either direction is cut off when the Link stops, as for a Child.
 A Service that ends its streams early and expects clients to resume them is not supported.
-The behaviors in the Context are Norn's stated contract. Modgud is checked against the real `norn serve` once Norn's `/mcp` exists.
+The behavior in Context came from Norn's stated contract.
+The original decision requires a check against a running Norn server once its `/mcp` endpoint is available.
 
 ## Changelog
 
@@ -84,3 +145,4 @@ The behaviors in the Context are Norn's stated contract. Modgud is checked again
 - 2026-11-20: Clarified that shutdown aborts Caller requests' POSTs at once and gives Modgud's own cancellations and DELETE their 2 seconds, which Bun needs to dispatch them.
 - 2026-11-20: Links implemented (MDG-27), sharing one per-Grant core with Children. The tool list fetch and its maximum age land with Phase 2's Selector enforcement.
 - 2026-11-22: Addendum. A start fails too when the Service's initialize result is malformed or its capabilities or server information nest deeper than 64 levels, as ADR-0002 now stops a Child.
+- 2026-12-17. Restated the decision in simpler English. The rules and status are unchanged.
