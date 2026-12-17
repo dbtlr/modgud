@@ -144,3 +144,4 @@ The behavior in Context came from Norn's stated contract. Verification against a
 - 2026-11-20: Clarified that shutdown aborts Caller requests' POSTs at once and gives Modgud's own cancellations and DELETE their 2 seconds, which Bun needs to dispatch them.
 - 2026-11-20: Links implemented (MDG-27), sharing one per-Grant core with Children. The tool list fetch and its maximum age land with Phase 2's Selector enforcement.
 - 2026-11-22: Addendum. A start fails too when the Service's initialize result is malformed or its capabilities or server information nest deeper than 64 levels, as ADR-0002 now stops a Child.
+- 2026-12-17. Restated the decision in simpler English. The rules and status are unchanged.

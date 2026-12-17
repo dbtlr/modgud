@@ -92,3 +92,4 @@ The limit bounds tool calls per Grant, not across Grants: a Service behind many 
 
 - 2026-11-20: Proposed. It becomes accepted once the limit is implemented and the refusal is checked against claude.ai and ChatGPT on the deployed path.
 - 2026-11-24: Addendum. ADR-0002's request limit, which logged every refusal when this decision was written, now logs its refusals as episodes through the same mechanism as this limit.
+- 2026-12-17. Restated the decision in simpler English. The rules and status are unchanged.

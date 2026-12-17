@@ -26,7 +26,7 @@ Anthropic documents an `authorization_endpoint` on a different host from the iss
 - **Admin listener.** The original rule required a tailnet address. [ADR-0004](0004-the-admin-listener-may-bind-loopback-behind-a-tailnet-forward.md) also permits loopback behind a private forward. This listener serves the Approval page at the OAuth `authorization_endpoint`. The design reserves the admin API and panel for this listener too.
 - **Private proxy.** The proxy terminates TLS at `admin.base_url` and forwards plain HTTP over the tailnet. It can run on another tailnet host. It must preserve `Host`. The listener rejects any other host to prevent a page from rebinding its own name to the listener address.
 - **Configured addresses.** Modgud uses `public.base_url` for the issuer, resource URIs, and metadata URLs. It uses `admin.base_url` for the authorization endpoint. Neither value comes from a request header.
-- **Private approvals.** The Public listener has no route to the Admin listener. A person needs tailnet access to approve a connection.
+- **Private pages.** Anything a person clicks lives on the tailnet. The Public listener serves only endpoints that chat-client servers call. It does not serve the Admin listener's routes. A person needs tailnet access to approve a connection.
 
 ## Considered options
 
@@ -46,3 +46,4 @@ The Admin listener's TLS depends on the proxy in front of it, and the hop from t
 - 2026-11-05: Proposed. It becomes accepted as the code it governs lands.
 - 2026-11-06: Addendum and accepted. The listener split landed with the Approval page, the Admin listener's first route; the admin API and panel arrive under this decision later. The Admin listener binds a tailnet address behind a TLS-terminating proxy on the tailnet, and both listeners take their public addresses from configuration.
 - 2026-11-07: The rule that the Admin listener binds a tailnet address only is replaced by [ADR-0004](0004-the-admin-listener-may-bind-loopback-behind-a-tailnet-forward.md), which also allows loopback behind a tailnet forward. The rest of this decision stands.
+- 2026-12-17. Restated the decision in simpler English. The rules and status are unchanged.

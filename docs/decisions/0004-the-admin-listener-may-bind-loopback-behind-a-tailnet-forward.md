@@ -40,3 +40,4 @@ The Admin listener sees the forward's address as every request's peer. Nothing o
 ## Changelog
 
 - 2026-11-07: Accepted, with the configuration change that enforces it.
+- 2026-12-17. Restated the decision in simpler English. The rules and status are unchanged.

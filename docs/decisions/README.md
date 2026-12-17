@@ -30,4 +30,16 @@ The `status` field at the top of each record sets its authority.
 - **Superseded** — Follow the record in `superseded_by`. The old record remains for history.
 - **Deprecated** — The decision no longer applies.
 
+## Phases in the records
+
+The original design grouped work into four phases. These labels describe the plan.
+For available features, see the [current guides](../README.md).
+
+| Phase | Scope in the original design |
+| --- | --- |
+| Phase 1 | Serve Norn over Streamable HTTP and test OAuth with claude.ai and ChatGPT. |
+| Phase 2 | Store and revoke Grants. Add Selectors, the admin API and CLI, and the audit log. |
+| Phase 3 | Pass the Grant's Identity to Mimir. |
+| Phase 4 | Provide a private admin panel for Grants, pairing, live Sessions, and the audit log. |
+
 [Glossary](../glossary.md) · [Documentation](../README.md)

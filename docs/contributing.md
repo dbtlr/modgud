@@ -60,6 +60,12 @@ python3 release/test-package.py
 
 ## Build a binary
 
+Use Bun 1.4.4. From the repository root, install the locked dependencies before you build either target.
+
+```sh
+bun install --frozen-lockfile
+```
+
 For a binary that runs on your development host, use the native target.
 
 ```sh

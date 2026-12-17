@@ -163,5 +163,6 @@ The [client observations](../oauth.md#observed-client-behavior) record which beh
 ## Changelog
 
 - 2026-11-05: Proposed. It becomes accepted as the code it governs lands.
-- 2026-11-06. The Phase 1 OAuth server introduced stored Pairing codes, OAuth revocation, and separate Sessions for each Authorization. Loopback redirects allow a different port. Metadata fetches never follow redirects. An absent `resource` defaults to the Grant's Service URI. The decision remains proposed until Phase 2.
+- 2026-11-06: Addendum. Settled the Phase 1 harness as the OAuth server landed: `modgud pair` mints Pairing codes into the store instead of configuration, `modgud revoke` revokes OAuth authorizations, loopback redirect URIs match on any port, and a client metadata fetch never follows a redirect, each harness authorization binds its own Sessions, and an absent `resource` defaults to the Grant's Service URI. It stays proposed until Phase 2's Grants land.
 - 2026-11-19: Settled the Group declaration before Services adopt it: a per-Service Group key that defaults to `com.dbtlr.modgud/groups`, an array of at most 32 entries of ASCII lowercase Group names, the rule that one bad entry voids the declaration, `notifications/tools/list_changed` for a change of Groups, and the refusal of a Selector in no known form, a `tool:` Selector with an empty name, or a `group:` Selector with an invalid Group name. It stays proposed until Phase 2's Grants land.
+- 2026-12-17. Restated the decision in simpler English. The rules and status are unchanged.
