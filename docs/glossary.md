@@ -12,7 +12,8 @@ _Avoid_ “user” for the client.
 
 **Grant**
 
-Permission for one Caller to reach one Service. The static token and each approved OAuth connection represent separate Grants today.
+Permission to reach one Service. Callers that use the same static token share one Grant and its limits.
+Each approved OAuth connection has its own Grant.
 
 _Avoid_ “token” and “API key” for the permission.
 
